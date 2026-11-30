@@ -11,6 +11,7 @@ const accessPattern = /^[a-f0-9]{64}$/;
 const productPattern = /^[a-z][a-z0-9-]{0,39}$/;
 const codePattern = /^[A-Z0-9]{8,24}$/;
 const reservedCodes = new Set(['DASHBOARD', 'REGISTER', 'RECOVER', 'VERIFY', 'LOGIN', 'LOGOUT', 'BANK', 'EXPORT', 'PEMBAYARAN', 'KODE']);
+const brandCodes = new Set(['DAGANGOS', 'DAGANGOSWEB', 'GERAINA', 'GERAINAOS', 'GERAINAPOS', 'DAPUROS', 'LAUNDRYOS', 'AUTOCAREOS', 'SALONOS', 'RENKAISTUDIO']);
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -350,7 +351,23 @@ const payoutStatusLabel = {
   succeeded: 'Transfer berhasil', failed: 'Transfer gagal',
   reversed: 'Transfer dikembalikan', cancelled: 'Dibatalkan',
 };
-const bankLabel = code => ({ ID_BCA:'BCA', ID_BRI:'BRI', ID_BNI:'BNI', ID_MANDIRI:'Mandiri', ID_PERMATA:'Permata' }[code] || 'Bank');
+// IDR bank channels confirmed using Xendit's payout channel API.
+const payoutBankGroups = [
+  ['Bank umum', [
+    ['ID_BCA', 'BCA'], ['ID_BRI', 'BRI'], ['ID_BNI', 'BNI'], ['ID_BTN', 'BTN'],
+    ['ID_MANDIRI', 'Mandiri'], ['ID_PERMATA', 'Permata'], ['ID_BCA_DIGITAL', 'BCA Digital (blu)'],
+    ['ID_BJB', 'Bank BJB'], ['ID_JAGO', 'Bank Jago'], ['ID_MEGA', 'Bank Mega'], ['ID_BNC', 'Bank Neo Commerce'],
+    ['ID_CIMB', 'CIMB Niaga'], ['ID_DANAMON', 'Danamon'], ['ID_DBS', 'DBS Indonesia'],
+    ['ID_MAYBANK', 'Maybank'], ['ID_OCBC', 'OCBC'], ['ID_PANIN', 'Panin Bank'], ['ID_SEABANK', 'SeaBank'],
+  ]],
+  ['Bank syariah', [
+    ['ID_BSI', 'Bank Syariah Indonesia (BSI)'], ['ID_MUAMALAT', 'Bank Muamalat'], ['ID_BCA_SYR', 'BCA Syariah'],
+    ['ID_BTPN_SYARIAH', 'BTPN Syariah'], ['ID_ALADIN', 'Bank Aladin Syariah'], ['ID_BJB_SYR', 'Bank BJB Syariah'],
+    ['ID_MEGA_SYR', 'Bank Mega Syariah'], ['ID_PANIN_SYR', 'Panin Dubai Syariah'], ['ID_NANO_SYARIAH', 'Bank Nano Syariah'],
+  ]],
+];
+const payoutBankLabels = new Map(payoutBankGroups.flatMap(([, banks]) => banks));
+const bankLabel = code => payoutBankLabels.get(code) || 'Bank';
 function activityStatus(sale, paidBy) {
   if (sale.state === 'paid') return 'Menunggu penyelesaian pembayaran';
   if (sale.state === 'settled') return sale.entries ? (sale.paid_at && sale.paid_at <= paidBy ? 'Masa tunggu selesai' : 'Dalam masa tunggu') : 'Komisi belum tercatat';
@@ -577,7 +594,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
       <header class="affiliate-dash-header"><div><p class="affiliate-breadcrumb">DAGANGOS <span>/</span> AFILIASI</p><h1>Dasbor Afiliasi</h1><p>Selamat datang, ${escape(account.name)}.</p></div><form method="post" action="${affiliateRoot}/logout"><button type="submit" class="affiliate-logout">Keluar</button></form></header>
       ${agreement ? '' : `<section class="affiliate-workspace-card"><h2>Ketentuan program afiliasi</h2><p>Baca dan setujui ketentuan agar pembayaran dapat ditinjau. Kode dan riwayat komisi Anda tetap tersimpan.</p><p><a href="${AFFILIATE_AGREEMENT_PATH}">Baca ketentuan program</a></p><form method="post" action="${affiliateRoot}/agreement/accept"><input type="hidden" name="version" value="${AFFILIATE_AGREEMENT_VERSION}"><button type="submit">Saya setuju dengan ketentuan</button></form></section>`}
       <div class="affiliate-code-strip"><div><span>KODE AFILIASI ANDA</span><strong>${escape(account.code)}</strong><small>Bagikan kode ini kepada calon pelanggan.</small></div><div class="affiliate-copy"><input id="affiliate-code" value="${escape(account.code)}" readonly aria-label="Kode afiliasi"><button type="button" data-copy-for="affiliate-code" hidden>Salin kode</button></div><span class="affiliate-copy-status" aria-live="polite"></span></div>
-      <details class="affiliate-code-edit"><summary>Ubah kode afiliasi</summary><p>Pilih 8–24 huruf atau angka tanpa spasi. Kode dan tautan lama tetap berlaku, dan riwayat serta komisi tetap di akun ini.</p><form method="post" action="${affiliateRoot}/kode"><label for="custom-code">Kode baru</label><input id="custom-code" name="code" minlength="8" maxlength="24" pattern="[A-Za-z0-9]{8,24}" autocapitalize="characters" autocomplete="off" required><button type="submit">Simpan kode</button></form></details>
+      <details class="affiliate-code-edit"><summary>Ubah kode afiliasi</summary><p>Pilih 8–24 huruf atau angka tanpa spasi. Huruf besar dan kecil dianggap sama. Kode yang sudah dipakai afiliasi lain dan nama merek resmi tidak tersedia. Kode serta tautan lama Anda tetap berlaku.</p><form method="post" action="${affiliateRoot}/kode"><label for="custom-code">Kode baru</label><input id="custom-code" name="code" minlength="8" maxlength="24" pattern="[A-Za-z0-9]{8,24}" autocapitalize="characters" autocomplete="off" required><button type="submit">Simpan kode</button></form></details>
     <section id="produk"><div class="affiliate-block-head"><div><h2>Produk dan tautan rujukan</h2><p>Bagikan tautan produk atau kode afiliasi Anda. Kunjungan hanya menghitung pembukaan tautan, bukan penggunaan kode secara langsung.</p></div></div><div class="products">${cards || '<p>Belum ada program produk yang aktif.</p>'}</div></section>
     ${finance ? `<section id="ringkasan" class="affiliate-finance" aria-labelledby="finance-heading"><div class="affiliate-block-head"><div><h2 id="finance-heading">Ringkasan komisi</h2><p>Semua waktu · ${finance.registrations} rujukan akun pernah tersimpan. Data diperbarui saat halaman dimuat.</p></div><span class="affiliate-live-badge">● Data akun</span></div>
       <div class="affiliate-finance-grid">
@@ -611,8 +628,8 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
       <form method="post" action="${affiliateRoot}/bank"><label for="bank-email">Email akun afiliasi</label>
       <input id="bank-email" name="email" type="email" maxlength="254" required>
       <label for="bank-code">Bank</label><select id="bank-code" name="bank" required>
-      <option value="ID_BCA">BCA</option><option value="ID_BRI">BRI</option><option value="ID_BNI">BNI</option>
-      <option value="ID_MANDIRI">Mandiri</option><option value="ID_PERMATA">Permata</option></select>
+      <option value="" disabled${payoutBankLabels.has(bank?.bank_code) ? '' : ' selected'}>Pilih bank</option>
+      ${payoutBankGroups.map(([label, banks]) => `<optgroup label="${escape(label)}">${banks.map(([code, name]) => `<option value="${code}"${code === bank?.bank_code ? ' selected' : ''}>${escape(name)}</option>`).join('')}</optgroup>`).join('')}</select>
       <label for="bank-name">Nama pemilik rekening</label><input id="bank-name" name="account_name" maxlength="100" required autocomplete="off">
       <label for="bank-number">Nomor rekening</label><input id="bank-number" name="account_number" maxlength="24" inputmode="numeric" required autocomplete="off">
       <button type="submit">Konfirmasi perubahan melalui email</button></form></details></section>` : ''}
@@ -634,7 +651,8 @@ async function changeAffiliateCode(db, request, url) {
   if (raw.length > 1024) return page('Permintaan tidak valid', '', 413);
   const code = (new URLSearchParams(raw).get('code') || '').trim().toUpperCase();
   const back = `<p><a href="${affiliateRoot}">Kembali ke dasbor</a></p>`;
-  if (!codePattern.test(code) || reservedCodes.has(code)) return page('Kode tidak dapat digunakan', `<p>Gunakan 8–24 huruf atau angka tanpa spasi dan pilih kode lain jika nama tersebut tersedia untuk fitur DagangOS.</p>${back}`, 400);
+  if (reservedCodes.has(code) || brandCodes.has(code)) return page('Kode tidak dapat digunakan', `<p>Kode tersebut dicadangkan untuk DagangOS. Silakan pilih kode lain.</p>${back}`, 400);
+  if (!codePattern.test(code)) return page('Kode tidak dapat digunakan', `<p>Gunakan 8–24 huruf atau angka tanpa spasi.</p>${back}`, 400);
   const changed = await statement(db, `UPDATE affiliates SET code = ? WHERE id = ? AND active = 1
     AND NOT EXISTS (SELECT 1 FROM affiliate_code_registry WHERE code = ? AND affiliate_id <> ?)
     RETURNING code`, code, account.id, code, account.id).first();
@@ -761,7 +779,7 @@ async function requestBankChange(db, request, env, url) {
   const bank = form.get('bank');
   const name = (form.get('account_name') || '').trim();
   const number = (form.get('account_number') || '').trim();
-  if (email.length > 254 || await emailHash(email) !== account.email_hash || !['ID_BCA','ID_BRI','ID_BNI','ID_MANDIRI','ID_PERMATA'].includes(bank)
+  if (email.length > 254 || await emailHash(email) !== account.email_hash || !payoutBankLabels.has(bank)
     || !name || name.length > 100 || /[\x00-\x1f\x7f]/.test(name) || !/^[0-9]{6,24}$/.test(number)) {
     return page('Periksa data rekening', `<p>Pastikan email, bank, nama, dan nomor rekening benar.</p><a href="${affiliateRoot}">Kembali</a>`, 400);
   }
@@ -1134,6 +1152,7 @@ async function operatorApi(request, env, path) {
   const code = typeof data?.code === 'string' ? data.code.trim().toUpperCase() : '';
   const name = typeof data?.name === 'string' ? data.name.trim() : '';
   const email = typeof data?.email === 'string' ? data.email.trim() : '';
+  if (reservedCodes.has(code) || brandCodes.has(code)) return json({ error: 'Code reserved by DagangOS' }, 400);
   if (!codePattern.test(code) || !name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ error: 'Provide a valid name, verified email and affiliate code (8–24 letters and digits)' }, 400);
   }

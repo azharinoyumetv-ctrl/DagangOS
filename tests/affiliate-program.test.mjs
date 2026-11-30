@@ -271,7 +271,14 @@ test('affiliates can customize a code without losing history or breaking old ref
   assert.equal((await change('MYSHOP88',{Origin:'https://evil.test'})).status,403);
   assert.equal((await change('bad-code')).status,400);
   assert.equal((await change('dashboard')).status,400);
-  assert.equal((await change('OTHER987')).status,409);
+  const brand = await change('dagangos');
+  assert.equal(brand.status,400);
+  assert.match(await brand.text(), /dicadangkan untuk DagangOS/);
+  assert.equal((await createAccount('DAGANGOS','brand@example.test')).status,400);
+  const duplicate = await change('other987');
+  assert.equal(duplicate.status,409);
+  assert.match(await duplicate.text(), /sudah digunakan/);
+  assert.equal(await db.prepare('SELECT code FROM affiliates WHERE id = ?').bind(id).first('code'),'PROMOTE01');
   const changed=await change('myshop88');
   assert.equal(changed.status,200);
   assert.match(await changed.text(),/MYSHOP88/);
@@ -624,10 +631,16 @@ test('bank destination is encrypted and saved only after same-session email veri
     messages.push(new Response(options.body).json());
     return {statusCode:200,data:{id:'test'},responseOptions:headers};
   });
-  const fields={email:'affiliate@example.test',bank:'ID_BCA',account_name:'Ayu Test',account_number:'1234567890'};
+  const before=await (await fetch('/affiliate-program',{headers:{Cookie:cookie}})).text();
+  assert.match(before, /<optgroup label="Bank syariah">/);
+  assert.match(before, /<option value="ID_BSI">Bank Syariah Indonesia \(BSI\)<\/option>/);
+  assert.match(before, /<option value="ID_MUAMALAT">Bank Muamalat<\/option>/);
+  assert.match(before, /<option value="ID_BCA_SYR">BCA Syariah<\/option>/);
+  const fields={email:'affiliate@example.test',bank:'ID_BSI',account_name:'Ayu Test',account_number:'1234567890'};
   const submitBank=(fields,cookieValue=cookie)=>fetch('/affiliate-program/bank',{method:'POST',
     headers:{Origin:origin,Cookie:cookieValue},body:new URLSearchParams(fields).toString()});
   assert.equal((await submitBank({...fields,email:'other@example.test'})).status,400);
+  assert.equal((await submitBank({...fields,bank:'ID_GOPAY'})).status,400);
   assert.equal((await submitBank(fields)).status,200);
   assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM affiliate_bank_destinations').first('count'),0);
   const pending=await db.prepare('SELECT * FROM affiliate_bank_change_requests').first();
@@ -640,12 +653,14 @@ test('bank destination is encrypted and saved only after same-session email veri
   assert.equal((await confirm()).status,200);
   assert.equal((await confirm()).status,410);
   const row=await db.prepare('SELECT * FROM affiliate_bank_destinations').first();
-  assert.equal(row.bank_code,'ID_BCA');assert.equal(row.last_four,'7890');
+  assert.equal(row.bank_code,'ID_BSI');assert.equal(row.last_four,'7890');
   assert.doesNotMatch(JSON.stringify(row),/1234567890|Ayu Test/);
   const key=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['decrypt']);
   const decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv:Buffer.from(row.nonce,'hex'),additionalData:new TextEncoder().encode(row.affiliate_id)},key,Buffer.from(row.encrypted_details,'hex'));
   assert.deepEqual(JSON.parse(new TextDecoder().decode(decrypted)),{name:'Ayu Test',number:'1234567890'});
-  assert.match(await (await fetch('/affiliate-program',{headers:{Cookie:cookie}})).text(),/BCA ···· 7890/);
+  const dashboard=await (await fetch('/affiliate-program',{headers:{Cookie:cookie}})).text();
+  assert.match(dashboard,/Bank Syariah Indonesia \(BSI\) ···· 7890/);
+  assert.match(dashboard, /<option value="ID_BSI" selected>/);
   mock.assertNoPendingInterceptors();
 });
 
