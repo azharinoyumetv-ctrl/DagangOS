@@ -109,7 +109,7 @@ test('one affiliate account serves current and future products and keeps dashboa
   assert.match(publicPage, /href="\/produk">Produk/);
   assert.match(publicPage, /id="cara-kerja"/);
   assert.match(publicPage, /action="\/affiliate-program\/register"/);
-  assert.match(publicPage, /Sudah punya akun\? Masuk/);
+  assert.match(publicPage, /Sudah punya akun\? <a href="#masuk">Masuk/);
   assert.match(publicPage, /Kode ini berbeda dari kode afiliasi/);
   assert.match(publicPage, /href="\/affiliate-program\/recover">Lupa kode akses dasbor\?/);
   assert.match(publicPage, /href="\/kebijakan-privasi"/);
@@ -1117,7 +1117,7 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
   const affiliateId = await db.prepare("SELECT id FROM affiliates WHERE code = 'PROMOTE01'").first('id');
   const now = Date.now();
   const currentDay = new Date(now + 7 * 3600000).getUTCDate();
-  const payoutNow = currentDay <= 28 ? now : Date.parse('2027-01-25T08:00:00.000Z');
+  const payoutNow = now - Math.max(0, currentDay - 28) * 86400000;
   await db.prepare('UPDATE affiliate_payout_policy SET payout_day = ? WHERE id = 1')
     .bind(new Date(payoutNow + 7 * 3600000).getUTCDate()).run();
   const iv = new Uint8Array(12), keyBytes = new Uint8Array(32);
@@ -1141,7 +1141,7 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
         cashflow: 'MONEY_IN', status: 'SUCCESS', settlement_status: 'SETTLED',
         refund_status:'NONE',amount_refunded_successfully:0,reversal_status:'NONE',reversal_amount_successful:0 });
   }
-  // Exercise a future payout day without waiting 30 days in the test.
+  // Seed verified settlement as of the simulated payout day.
   await db.prepare('UPDATE affiliate_acquisitions SET settlement_verified_at = ?').bind(payoutNow).run();
   const run = () => fetch(`/__test/payout?now=${payoutNow}`);
   assert.deepEqual(await (await run()).json(), {prepared: 1, executed: 0, failed: 0});

@@ -319,18 +319,19 @@ async function trialReferral(request, env, url) {
 function page(title, body, status = 200, landing = false, dashboard = false) {
   return new Response(`<!doctype html><html lang="id"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} | DagangOS</title>
-    <link rel="icon" href="/assets/brand/dagangos-icon.png"><link rel="stylesheet" href="/portal.css?v=footer-20261116"><link rel="stylesheet" href="/affiliate.css?v=tiga-ruang"><link rel="stylesheet" href="/studio.css?v=guided-pages"><script src="/affiliate.js?v=dashboard-20261116" defer></script>
-    </head><body class="dagangos-site affiliate-site${landing ? ' affiliate-landing' : ''}"><div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+    <link rel="icon" href="/assets/brand/dagangos-icon.png"><link rel="stylesheet" href="/portal.css?v=headquarters1"><link rel="stylesheet" href="/affiliate.css?v=auth-v1"><script src="/affiliate.js?v=auth-v1" defer></script>
+    </head><body class="affiliate-site">
     <header class="site-header">
       <a class="brand" href="/" aria-label="DagangOS beranda"><img src="/assets/brand/dagangos-icon.png" alt=""><b>Dagang<span>OS</span></b></a>
-      <nav class="main-nav" aria-label="Navigasi utama"><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/industri">Industri</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/kontak">Kontak</a><a href="/affiliate-program" aria-current="page">Afiliasi</a></nav>
-      <div class="header-actions"><a class="button button-quiet" href="/geraina/login">Masuk</a><a class="button button-primary" href="/produk">Jelajahi Produk ↗</a></div>
-      <details class="affiliate-mobile-nav"><summary aria-label="Buka navigasi">☰</summary><nav aria-label="Navigasi utama seluler"><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/industri">Industri</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/kontak">Kontak</a><a href="/affiliate-program" aria-current="page">Afiliasi</a></nav></details>
+      <nav class="main-nav" aria-label="Navigasi utama"><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/industri">Industri</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/kontak">Kontak</a></nav>
+      <div class="header-actions"><a class="button button-quiet" href="${affiliateRoot}${dashboard ? '' : '#masuk'}">${dashboard ? 'Dasbor' : 'Masuk'}</a></div>
+      <details class="mobile-nav"><summary aria-label="Menu navigasi">Menu</summary><nav aria-label="Navigasi utama seluler"><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/industri">Industri</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/kontak">Kontak</a></nav></details>
     </header>
-    <main class="affiliate-main ${landing ? 'affiliate-main--landing' : ''} ${dashboard ? 'affiliate-main--dashboard' : ''}">${landing ? body : `<div class="affiliate-message ${dashboard ? 'affiliate-dashboard' : ''}">${dashboard ? body : `<span class="affiliate-kicker">PROGRAM AFILIASI</span><h1>${escape(title)}</h1>${body}`}</div>`}</main>
+    ${landing ? '' : '<div class="street-band"></div>'}
+    <main data-illustration="${title === 'Ketentuan Program Afiliasi' ? 'agreement' : title.toLowerCase().includes('pembayaran') ? 'receipt' : /verifikasi|periksa email/i.test(title) ? 'envelope' : 'key'}" class="affiliate-main ${landing ? 'affiliate-main--landing' : ''} ${dashboard ? 'affiliate-main--dashboard' : ''}">${landing ? body : `<div class="affiliate-message ${dashboard ? 'affiliate-dashboard' : ''}">${dashboard ? body : `<div class="utility-copy"><h1>${escape(title)}</h1>${body}</div>`}</div>`}</main>
     <footer class="site-footer">
       <div class="footer-brand"><img src="/assets/brand/dagangos-icon.png" alt=""><div><b>DagangOS</b><span>PT DagangOS Digital Indonesia</span></div></div>
-      <div class="footer-links"><nav aria-label="Produk dan perusahaan"><b class="footer-heading">DagangOS</b><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/affiliate-program" aria-current="page">Program Afiliasi</a></nav>
+      <div class="footer-links"><nav aria-label="Produk dan perusahaan"><b class="footer-heading">DagangOS</b><a href="/produk">Produk</a><a href="/solusi">Solusi</a><a href="/tentang">Tentang Kami</a><a href="/sumber-daya">Sumber Daya</a><a href="/affiliate-program" aria-current="page">Program Afiliasi</a><a href="https://renkaistudio.cloud/">Renkai Studio</a></nav>
       <nav aria-label="Kontak dan legal"><b class="footer-heading">Kontak &amp; Legal</b><a href="/kontak">Hubungi Kami</a><a href="/syarat-ketentuan">Syarat &amp; Ketentuan</a><a href="/kebijakan-privasi">Kebijakan Privasi</a><a href="/kebijakan-refund">Refund &amp; Pembatalan</a></nav></div>
       <address class="footer-contact"><a href="mailto:contact@dagangos.com">contact@dagangos.com</a><a href="https://wa.me/628999155182">WhatsApp: +62 899 9155 182</a><span>Subang, Jawa Barat, Indonesia</span></address><small>© 2026 PT DagangOS Digital Indonesia.</small>
     </footer></body></html>`, { status, headers: {
@@ -483,34 +484,40 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
     ${env.AFFILIATE_PAYOUTS === 'on' ? 'Pembayaran diproses setelah peninjauan.' : 'Pembayaran komisi masih dalam persiapan dan belum berjalan otomatis.'}` : '';
   if (!account) {
     return page('Program Afiliasi DagangOS', `
-      <section class="studio affiliate-studio"><div class="shell">
-        <div class="studio-intro">
-          <div><span class="eyebrow">Program Afiliasi DagangOS</span><h1>Kenalkan produk.<br><em>Dapatkan komisi.</em></h1></div>
-          <div><p>Bagikan Geraina POS dan DapurOS kepada pelaku usaha. Pantau kunjungan, rujukan, dan komisi melalui dasbor Anda.</p>
-          <div class="affiliate-actions"><a class="affiliate-button" href="#daftar">Daftar Afiliasi</a><a class="affiliate-button affiliate-button--quiet" href="#masuk">Masuk ke Dasbor</a></div></div>
+      <section class="affiliate-hero">
+        <div class="affiliate-hero-copy"><span class="affiliate-kicker">Program Afiliasi</span>
+          <h1>Program Afiliasi</h1>
+          <p>Kenalkan Geraina dan DapurOS kepada pelaku usaha. Bagikan kode atau tautan Anda dan pantau hasil rujukan dalam satu dasbor.</p>
+          <div class="affiliate-actions"><a class="affiliate-button" href="#daftar">Mulai sebagai afiliasi <span aria-hidden="true">↗</span></a><a class="affiliate-button affiliate-button--quiet" href="#cara-kerja">Pelajari cara kerja</a></div>
+
         </div>
-        <div class="studio-exhibit affiliate-exhibit">
-          <figure class="studio-art"><img src="/assets/scenes/tiga-ruang.webp" alt="Ilustrasi kasir toko dan dapur restoran"></figure>
-          <nav class="studio-choices" aria-label="Produk yang dapat dirujuk">
-            <a class="studio-choice geraina" href="/geraina"><img src="/assets/brand/geraina-icon.png" alt=""><span><strong>Geraina POS</strong><small>Toko &amp; retail</small></span></a>
-            <a class="studio-choice dapuros" href="/dapuros"><img src="/assets/brand/dapuros-icon.png" alt=""><span><strong>DapurOS</strong><small>Restoran &amp; kafe</small></span></a>
-          </nav>
+        <img class="affiliate-pavilion" src="/assets/atelier/merchant-street.webp" alt="" width="1440" height="960">
+      </section>
+      <section class="affiliate-section affiliate-join"><div class="affiliate-join-copy"><span class="affiliate-kicker">MULAI BERGABUNG</span><h2>Siap menjadi mitra DagangOS?</h2><p>Setelah email Anda terverifikasi, Anda akan mendapatkan kode afiliasi dan akses ke dasbor.</p></div>
+        <div class="affiliate-form-card">
+          <section id="masuk" tabindex="-1" aria-labelledby="affiliate-login-title">
+            <h2 id="affiliate-login-title">Masuk ke dasbor afiliasi</h2>
+            <p>Gunakan kode akses dasbor yang Anda simpan saat verifikasi. Kode ini berbeda dari kode afiliasi.</p>
+            <form method="post" action="${affiliateRoot}/login"><label for="access">Kode akses dasbor</label><input id="access" name="access" type="password" autocomplete="current-password" maxlength="64" required><button type="submit">Masuk ke dasbor</button></form><p class="affiliate-form-note"><a href="${affiliateRoot}/recover">Lupa kode akses dasbor?</a></p>
+            <p class="affiliate-switch">Belum punya akun? <a href="#daftar">Daftar sebagai afiliasi</a></p>
+          </section>
+          <section id="daftar" tabindex="-1" aria-labelledby="affiliate-register-title">
+            <h2 id="affiliate-register-title">Daftar afiliasi</h2>
+            <form method="post" action="${affiliateRoot}/register"><label for="name">Nama</label><input id="name" name="name" maxlength="100" required autocomplete="name" placeholder="Nama lengkap">
+        <label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="nama@email.com">
+        <input type="hidden" name="agreement_version" value="${AFFILIATE_AGREEMENT_VERSION}"><label class="affiliate-agreement-check"><input type="checkbox" name="agreement" value="yes" required><span>Saya telah membaca dan menyetujui <a href="${AFFILIATE_AGREEMENT_PATH}">ketentuan program afiliasi</a>.</span></label>
+        <button type="submit"${env.RESEND_API_KEY ? '' : ' disabled aria-describedby="email-unavailable"'}>Kirim tautan verifikasi <span aria-hidden="true">↗</span></button></form>
+            ${env.RESEND_API_KEY ? '<p class="affiliate-form-note">Tautan verifikasi berlaku selama 30 menit. Periksa folder spam jika belum diterima.</p>' : '<p id="email-unavailable">Pengiriman email verifikasi belum tersedia. <a href="mailto:contact@dagangos.com">Hubungi tim DagangOS</a> untuk bantuan pendaftaran.</p>'}
+            <p class="affiliate-form-note"><a href="/kebijakan-privasi">Kebijakan Privasi</a></p>
+            <p class="affiliate-switch">Sudah punya akun? <a href="#masuk">Masuk</a></p>
+          </section>
         </div>
-      </div></section>
+      </section>
       <section id="cara-kerja" class="affiliate-section"><div class="affiliate-section-heading"><div><span class="affiliate-kicker">CARA KERJA</span><h2>Dari rekomendasi hingga komisi.</h2></div><p>Pendaftaran dimulai dengan verifikasi email. Komisi dihitung saat pembelian yang memenuhi syarat telah terverifikasi.</p></div>
         <div class="affiliate-steps"><article><span>01</span><h3>Daftar dan verifikasi</h3><p>Isi nama dan email, lalu buka tautan verifikasi untuk membuat akun afiliasi.</p></article><article><span>02</span><h3>Bagikan rekomendasi</h3><p>Gunakan kode afiliasi atau tautan khusus produk dari dasbor Anda.</p></article><article><span>03</span><h3>Pantau hasilnya</h3><p>Lihat kunjungan, pembelian tercatat, dan komisi di dasbor afiliasi.</p></article></div>
       </section>
       <section class="affiliate-section affiliate-details"><div><span class="affiliate-kicker">KETENTUAN PROGRAM</span><h2>Jelas sejak awal.</h2><p>${referralReady ? `Rujukan berlaku untuk pembelian pertama yang memenuhi syarat ${referralPolicy.scope === 'merchant_product' ? 'pada masing-masing produk' : 'di DagangOS'}.` : 'Rincian rujukan akan tersedia setelah program siap.'}</p></div>
         <div class="affiliate-facts"><div><b>14 hari</b><span>Pelanggan dapat mencoba produk selama masa trial. Trial belum menghasilkan komisi.</span></div>${referralReady ? `<div><b>10% komisi</b><span>Komisi dihitung dari harga satu bulan paket untuk pembelian pertama yang memenuhi syarat, termasuk paket tahunan.</span></div><div><b>10% diskon</b><span>Pelanggan yang memenuhi syarat mendapat diskon untuk pembelian paket pertama.</span></div><div><b>${referralPolicy.referral_days} / ${referralPolicy.conversion_days} hari</b><span>Tautan berlaku ${referralPolicy.referral_days} hari sebelum pendaftaran; rujukan tersimpan berlaku ${referralPolicy.conversion_days} hari sejak pendaftaran untuk pembayaran pertama.</span></div>` : '<div><b>Rujukan</b><span>Ketentuan rujukan masih dalam persiapan.</span></div>'}<div><b>Pembayaran bulanan</b><span>${payoutText || 'Ketentuan pembayaran tersedia melalui tim DagangOS.'}</span></div></div>
-      </section>
-      <section id="daftar" class="affiliate-section affiliate-join"><div class="affiliate-join-copy"><span class="affiliate-kicker">MULAI BERGABUNG</span><h2>Siap menjadi mitra DagangOS?</h2><p>Daftar dengan email aktif untuk menerima tautan verifikasi. Setelah diverifikasi, Anda akan mendapatkan kode afiliasi dan akses ke dasbor.</p><p class="affiliate-help">Sudah bergabung? <a href="#masuk">Masuk ke dasbor</a>.</p></div>
-        <div class="affiliate-form-card">${env.RESEND_API_KEY ? `<h2>Daftar afiliasi</h2><p>Langkah pertama: verifikasi email Anda.</p>
-        <form method="post" action="${affiliateRoot}/register"><label for="name">Nama</label><input id="name" name="name" maxlength="100" required autocomplete="name" placeholder="Nama lengkap">
-        <label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="nama@email.com">
-        <input type="hidden" name="agreement_version" value="${AFFILIATE_AGREEMENT_VERSION}"><label class="affiliate-agreement-check"><input type="checkbox" name="agreement" value="yes" required><span>Saya telah membaca dan menyetujui <a href="${AFFILIATE_AGREEMENT_PATH}">ketentuan program afiliasi</a>.</span></label>
-        <button type="submit">Kirim tautan verifikasi <span aria-hidden="true">↗</span></button></form><p class="affiliate-form-note">Tautan verifikasi berlaku selama 30 menit. Periksa folder spam jika belum diterima. <a href="/kebijakan-privasi">Kebijakan Privasi</a></p>`
-        : `<h2>Daftar afiliasi</h2><p>Pendaftaran online belum tersedia. Hubungi <a href="mailto:contact@dagangos.com">tim DagangOS</a> untuk bergabung.</p>`}
-        <details id="masuk" class="affiliate-login"><summary>Sudah punya akun? Masuk</summary><p>Gunakan kode akses dasbor yang Anda simpan saat verifikasi. Kode ini berbeda dari kode afiliasi.</p><form method="post" action="${affiliateRoot}/login"><label for="access">Kode akses dasbor</label><input id="access" name="access" type="password" autocomplete="current-password" maxlength="64" required><button type="submit">Masuk ke dasbor</button></form><p class="affiliate-form-note"><a href="${affiliateRoot}/recover">Lupa kode akses dasbor?</a></p></details></div>
       </section>`, status, true);
   }
   const products = await activeProducts(db);
@@ -819,7 +826,7 @@ async function enrollmentLimit(db, bucket, now, maximum) {
 }
 
 async function registerAffiliate(db, request, env, url) {
-  if (request.method !== 'POST') return redirect(affiliateRoot);
+  if (request.method !== 'POST') return redirect(affiliateRoot + '#daftar');
   if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', `<a href="${affiliateRoot}">Kembali</a>`, 403);
   if (!env.RESEND_API_KEY) return page('Pendaftaran belum tersedia', `<p>Silakan hubungi tim DagangOS.</p>`, 503);
   const raw = await request.text();
@@ -1225,7 +1232,7 @@ async function affiliateRequest(request, env, url, path, admin) {
   if (path === `${affiliateRoot}/bank`) return requestBankChange(db, request, env, url);
   if (path === `${affiliateRoot}/bank/verify` || path.startsWith(`${affiliateRoot}/bank/verify/`)) return verifyBankChange(db, request, url, path.slice(`${affiliateRoot}/bank/verify/`.length));
   if (path === `${affiliateRoot}/login` || path === `${affiliateRoot}/logout`) {
-    if (request.method !== 'POST') return redirect(affiliateRoot);
+    if (request.method !== 'POST') return redirect(path.endsWith('/login') ? affiliateRoot + '#masuk' : affiliateRoot);
     if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', `<a href="${affiliateRoot}">Kembali</a>`, 403);
     if (path.endsWith('/logout')) return redirect(affiliateRoot, cookie(sessionCookie, '', affiliateRoot, 0));
     const raw = await request.text();

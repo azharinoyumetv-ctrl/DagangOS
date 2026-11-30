@@ -1,32 +1,64 @@
-import { parentPages, products } from "./parent-portal.js?v=guided-pages";
+const pagePath = location.pathname.slice(1);
+for (const link of document.querySelectorAll('[data-route]')) {
+  if (link.dataset.route === pagePath) link.setAttribute('aria-current', 'page');
+}
 
-const route = location.pathname.replace(/^\/|\/$/g, "") || "home";
-const marquee = `<div class="marquee"><div class="marquee-track">${[...products, ...products].map((product) => `<span>${product.name}${product.status === "coming-soon" ? " · Segera hadir" : ""}</span>`).join("")}</div></div>`;
-const cta = `<section class="shell cta-band reveal"><h2>Temukan sistem yang cocok dengan cara bisnis Anda bekerja.</h2><a class="button" href="/produk">Jelajahi ekosistem <span>↗</span></a></section>`;
-const pages = {
-  tentang: `<div class="page"><section class="shell page-hero"><span class="eyebrow">Tentang DagangOS</span><h1>Membangun sistem dari<br><em>kebutuhan operasional.</em></h1><p>DagangOS adalah ekosistem produk digital milik PT DagangOS Digital Indonesia. Setiap produk dibentuk untuk konteks bisnis yang spesifik.</p></section>${marquee}<section class="shell chapter"><div class="timeline"><article class="reveal"><small>PRINSIP 01</small><h2>Produk harus punya fokus.</h2><p>Geraina POS berfokus pada retail. DapurOS berfokus pada restoran dan F&B. Identitas produk mengikuti pekerjaan yang dilayani.</p></article><article class="reveal"><small>PRINSIP 02</small><h2>Keluarga tidak berarti seragam.</h2><p>Struktur, kualitas interaksi, dan fondasi visual tetap konsisten, sementara warna, suasana, dan simulasi mempertahankan karakter produk.</p></article><article class="reveal"><small>PRINSIP 03</small><h2>Kejujuran sebelum promosi.</h2><p>Situs ini tidak menampilkan jumlah pengguna, mitra, testimonial, atau klaim performa yang belum didukung bukti.</p></article></div></section>${cta}</div>`,
-};
-
-const app = document.getElementById("app");
-// Contact and legal documents are rendered by the Worker and remain readable without JavaScript.
-if (pages[route]) app.innerHTML = pages[route];
-else if (!app.querySelector("[data-server-rendered-public-content]")) app.innerHTML = parentPages[route] || parentPages.home;
-document.querySelector(`[data-route="${route}"]`)?.setAttribute("aria-current", "page");
-if (pages[route]) document.title = route === "home" ? "DagangOS — Ekosistem Operasional Bisnis" : `${route.replace("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())} — DagangOS`;
-
-const toggle = document.querySelector(".nav-toggle");
-const nav = document.querySelector(".main-nav");
-toggle?.addEventListener("click", () => {
-  const open = nav.classList.toggle("is-open");
-  toggle.setAttribute("aria-expanded", String(open));
+const mobileNav = document.querySelector('.mobile-nav');
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && mobileNav?.open) {
+    mobileNav.open = false;
+    mobileNav.querySelector('summary').focus();
+  }
 });
 
-document.querySelectorAll(".reveal").forEach((element) => {
-  const observer = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) {
-      element.classList.add("is-visible");
-      observer.disconnect();
+const interactive = document.querySelector('[data-interactive]');
+if (interactive) {
+  let pending;
+  async function selectView(url, push) {
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    try {
+      interactive.setAttribute('aria-busy', 'true');
+      const response = await fetch(url, {signal: request.signal});
+      if (!response.ok) throw new Error('Page unavailable');
+      const html = await response.text();
+      if (request.signal.aborted) return;
+      const updated = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-interactive]');
+      if (!updated) throw new Error('View unavailable');
+      const previousGroup = document.activeElement?.closest('nav, ol')?.tagName;
+      interactive.replaceChildren(...updated.childNodes);
+      if (push && location.href !== url) history.pushState(null, '', url);
+      const focusTarget = previousGroup === 'OL' ? '.steps [aria-current]' : 'nav [aria-current]';
+      interactive.querySelector(focusTarget)?.focus({preventScroll: true});
+    } catch (error) {
+      if (error.name !== 'AbortError') location.assign(url);
+    } finally {
+      if (pending === request) interactive.removeAttribute('aria-busy');
     }
-  }, { threshold: 0.12 });
-  observer.observe(element);
+  }
+  interactive.addEventListener('click', event => {
+    const link = event.target.closest('a[data-choice]');
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    selectView(link.href, true);
+  });
+  window.addEventListener('popstate', () => selectView(location.href, false));
+}
+
+const stage = document.querySelector('[data-pavilion]');
+if (stage) import('./pavilion.js?v=inlay1').then(module => module.mountPavilion(stage)).catch(() => {
+  // The server-rendered illustration already fills the stage.
+});
+
+function openPolicySection() {
+  const section = document.getElementById(location.hash.slice(1));
+  if (section?.matches('.policy-sections details')) section.open = true;
+}
+openPolicySection();
+window.addEventListener('hashchange', openPolicySection);
+document.querySelector('.contents')?.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  const section = link && document.getElementById(link.hash.slice(1));
+  if (section instanceof HTMLDetailsElement) section.open = true;
 });

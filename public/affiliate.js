@@ -1,10 +1,3 @@
-function openLoginFromLink() {
-  const login = document.getElementById('masuk');
-  if (location.hash === '#masuk' && login instanceof HTMLDetailsElement) login.open = true;
-}
-openLoginFromLink();
-window.addEventListener('hashchange', openLoginFromLink);
-
 document.querySelectorAll('[data-print-receipt]').forEach(button => {
   button.hidden = false;
   button.addEventListener('click', () => window.print());

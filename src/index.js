@@ -1,8 +1,7 @@
-import { parentPages } from '../public/parent-portal.js';
 import { handleSubscriptionCheckout, renderSubscriptionPricing } from './subscription-checkout.js';
 import { handleAffiliate, reconcileAffiliateBatch } from './affiliate-program.js';
 import { runAffiliatePayoutBatch } from './affiliate-payout-scheduler.js';
-import { portalInformationDocuments } from './portal-information.js';
+import { portalPage } from './portal-pages.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
 import { readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
@@ -19,44 +18,7 @@ function injectPublicSupport(body) {
     : `${withHead}${bodyAssets}`;
 }
 
-const portalDocuments = {
-  ...portalInformationDocuments,
-  '/': {
-    title: 'DagangOS — Ekosistem Operasional Bisnis',
-    description: 'DagangOS menyatukan produk digital untuk operasional bisnis Indonesia.',
-    markup: parentPages.home,
-  },
-  '/produk': {
-    title: 'Produk — DagangOS',
-    description: 'Produk DagangOS untuk retail, restoran, dan kehadiran digital bisnis.',
-    markup: parentPages.produk,
-  },
-  '/solusi': {
-    title: 'Solusi — DagangOS',
-    description: 'Solusi DagangOS menghubungkan aktivitas, alur kerja, data, dan kontrol bisnis.',
-    markup: parentPages['solusi'],
-  },
-  '/industri': {
-    title: 'Industri — DagangOS',
-    description: 'Solusi DagangOS untuk retail, restoran dan F&B, serta kehadiran digital bisnis.',
-    markup: parentPages['industri'],
-  },
-  '/tentang': {
-    title: 'Tentang Kami — DagangOS',
-    description: 'Tentang PT DagangOS Digital Indonesia dan ekosistem produk digital DagangOS.',
-    content: '<span class="eyebrow">Tentang DagangOS</span><h1>Membangun sistem dari kebutuhan operasional.</h1><p>DagangOS adalah ekosistem produk digital milik PT DagangOS Digital Indonesia. Setiap produk dibentuk untuk konteks bisnis yang spesifik.</p>',
-  },
-  '/sumber-daya': {
-    title: 'Sumber Daya & Kontak — DagangOS',
-    description: 'Akses produk, harga, dan kanal kontak resmi PT DagangOS Digital Indonesia.',
-    markup: parentPages['sumber-daya'],
-  },
-};
-
-function renderPortalDocument(body, pathname) {
-  const page = portalDocuments[pathname];
-  if (!page || !body) return body;
-
+function renderPortalDocument(body, pathname, page) {
   const canonical = `https://dagangos.com${pathname === '/' ? '/' : pathname}`;
   let rendered = body
     .replace(/<title>[^<]*<\/title>/i, `<title>${page.title}</title>`)
@@ -74,11 +36,11 @@ function renderPortalDocument(body, pathname) {
     )
     .replace(
       '<main id="app" tabindex="-1"></main>',
-      `<main id="app" tabindex="-1">${page.markup || `<div class="page" data-server-rendered-public-content><section class="shell page-hero${page.details ? ' information-hero' : ''}">${page.content}</section>${page.details || ''}</div>`}</main>`,
+      `<main id="app" tabindex="-1"><div class="page" data-server-rendered-public-content>${page.markup}</div></main>`,
     );
 
   const navRoute = pathname.slice(1);
-  if (navRoute) rendered = rendered.replace(`data-route="${navRoute}"`, `data-route="${navRoute}" aria-current="page"`);
+  if (navRoute) rendered = rendered.replaceAll(`data-route="${navRoute}"`, `data-route="${navRoute}" aria-current="page"`);
 
   const metadata = `<link rel="canonical" href="${canonical}"><meta property="og:url" content="${canonical}">`;
   rendered = rendered.replace('</head>', `${metadata}</head>`);
@@ -586,7 +548,8 @@ export default {
       }
 
       // Portal: ALL remaining paths → root /index.html
-      if (!Object.hasOwn(portalDocuments, pathname)) {
+      const page = portalPage(pathname, url.searchParams);
+      if (!page) {
         return serveHtmlAsset(env, request, '/404.html', 404);
       }
 
@@ -603,9 +566,11 @@ export default {
       // The asset validators describe the shared shell, not this route's HTML.
       portalHeaders.delete('ETag');
       portalHeaders.delete('Last-Modified');
+      portalHeaders.delete('Content-Length');
+      portalHeaders.delete('Content-Encoding');
 
       let portalBody = await portalResponse.text();
-      portalBody = renderPortalDocument(portalBody, pathname);
+      portalBody = renderPortalDocument(portalBody, pathname, page);
       portalBody = injectPublicSupport(portalBody);
 
       return new Response(portalBody, {

@@ -133,10 +133,10 @@ test('robots and sitemap are served as public assets', async () => {
 
 test('every public portal route exposes route-specific content and canonical metadata without JavaScript', async () => {
   const expectations = [
-    ['/', /Ruang untuk<br><em>usaha Anda\./, 'https://dagangos.com/'],
+    ['/', /Satu ekosistem untuk bisnis Indonesia\./, 'https://dagangos.com/'],
     ['/produk', /Geraina POS/, 'https://dagangos.com/produk'],
-    ['/solusi', /Dari transaksi kasir ke laporan toko/i, 'https://dagangos.com/solusi'],
-    ['/industri', /Bisnis jasa & merek lokal/i, 'https://dagangos.com/industri'],
+    ['/solusi', /Alur kerja bisnis/i, 'https://dagangos.com/solusi'],
+    ['/industri', /Pilih industri/i, 'https://dagangos.com/industri'],
     ['/tentang', /PT DagangOS Digital Indonesia/, 'https://dagangos.com/tentang'],
     ['/sumber-daya', /contact@dagangos\.com/, 'https://dagangos.com/sumber-daya'],
     ['/kontak', /Kanal kontak resmi/, 'https://dagangos.com/kontak'],
@@ -194,7 +194,7 @@ test('catalog shows three available products, separates upcoming products and ho
   const response = await get('/produk')
   const html = await response.text()
   assert.equal(response.status, 200)
-  assert.equal((html.match(/class="parent-product /g) || []).length, 3)
+  assert.equal((html.match(/class="exhibit"/g) || []).length, 3)
   assert.match(html, /Tersedia sekarang[\s\S]+DagangOS Web[\s\S]+Segera hadir[\s\S]+LaundryOS/)
   assert.match(html, /href="\/geraina\/android"/)
   assert.match(html, /href="\/dapuros\/android"/)
