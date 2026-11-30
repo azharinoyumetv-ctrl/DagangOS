@@ -21,14 +21,29 @@ const kitchen = {
     ['Tinjau laporan', 'Lihat ringkasan penjualan restoran.', '/product-media/dapuros/screens/desktop-reports.webp'],
   ],
 };
+const webWorkflowMedia = '/product-media/dagangos-web';
 const web = {
   logo: "/assets/brand/dagangosweb-icon.png",
   id: 'website', name: 'DagangOS Web', industry: 'Website bisnis', href: 'https://wmp.dagangos.com/id', room: 'web-interior', model: 'web-model', object: 'web-object',
   summary: 'Website untuk bisnis Anda.', description: 'Untuk bisnis jasa &amp; merek lokal yang membutuhkan halaman resmi berisi layanan, informasi usaha, dan kontak.',
   steps: [
     ['Kenalkan bisnis', 'Tentukan nama dan identitas yang akan dilihat pengunjung.', art('web-interior')],
-    ['Tampilkan layanan', 'Susun informasi produk dan layanan untuk pelanggan.', art('merchant-street')],
-    ['Hubungkan pelanggan', 'Tampilkan kanal kontak agar pelanggan dapat menghubungi bisnis Anda.', art('web-model')],
+    ['Tampilkan layanan', 'Kelompokkan produk atau layanan agar pelanggan mudah membandingkan pilihan.',
+      `${webWorkflowMedia}/solusi-katalog.webp`, {
+        alt: 'Katalog DagangOS Web menampilkan paket Launch Website dan Company Profile.',
+        height: 1009,
+        mobile: { src: `${webWorkflowMedia}/solusi-katalog-ponsel.webp`, height: 795 },
+        href: 'https://wmp.dagangos.com/id/catalog',
+        linkLabel: 'Lihat contoh katalog layanan',
+      }],
+    ['Hubungkan pelanggan', 'Tampilkan kontak dan formulir agar pelanggan bisa langsung mengirim pesan.',
+      `${webWorkflowMedia}/solusi-kontak.webp`, {
+        alt: 'Formulir kirim pesan pada halaman kontak DagangOS Web.',
+        height: 834,
+        mobile: { src: `${webWorkflowMedia}/solusi-kontak-ponsel.webp`, height: 784 },
+        href: 'https://wmp.dagangos.com/id/contact',
+        linkLabel: 'Lihat contoh halaman kontak',
+      }],
   ],
 };
 const products = [retail, kitchen, web];
@@ -98,16 +113,22 @@ function solution(params) {
   const selectedStep = ['1','2','3'].indexOf(params.get('langkah'));
   const index = Math.max(0, selectedStep);
   const step = product.steps[index];
-  const [label, , image] = step;
-  const photo = `<img src="${image}" alt="${label} · ${product.name}">`;
-  const visual = image === art(product.room)
-    ? `<figure class="work-visual" data-room="${product.room}">${roomSurface(product, photo)}</figure>`
-    : `<figure class="work-visual ${image.startsWith('/product-media/') ? 'software' : image === art(web.model) ? 'model' : ''}">${photo}</figure>`;
+  const [label, , image, example] = step;
+  const dimensions = example ? ` width="1500" height="${example.height}"` : '';
+  const photo = `<img src="${image}"${dimensions} alt="${example?.alt ?? `${label} · ${product.name}`}">`;
+  let visual;
+  if (example) {
+    visual = `<figure class="work-visual web-example"><picture><source media="(max-width: 700px)" srcset="${example.mobile.src}" width="538" height="${example.mobile.height}">${photo}</picture></figure>`;
+  } else if (image === art(product.room)) {
+    visual = `<figure class="work-visual" data-room="${product.room}">${roomSurface(product, photo)}</figure>`;
+  } else {
+    visual = `<figure class="work-visual software">${photo}</figure>`;
+  }
   const url = (p, i) => `/solusi?bidang=${p.id}&amp;langkah=${i + 1}`;
   return `<section class="shell section workflow" data-interactive><h1>Alur kerja bisnis</h1>
     <nav class="choices room-choices" aria-label="Bidang usaha">${products.map(p => `<a data-choice href="${url(p, 0)}" ${p === product ? 'aria-current="true"' : ''}><span class="choice-logo"><img src="${p.logo}" width="64" height="64" alt=""></span><span class="choice-name">${p === kitchen ? 'Restoran' : p.industry}<small>${p.name}</small></span></a>`).join('')}</nav>
     <div class="work-spread"><div class="work-controls"><ol class="steps">${product.steps.map(([label, description], i) => `<li><a data-choice href="${url(product, i)}" ${i === index ? 'aria-current="step"' : ''}><span class="step-number">0${i+1}</span><b>${label}</b>${i === index ? `<small>${description}</small>` : ''}</a></li>`).join('')}</ol>
-    <a href="${product.href}" class="text-link">Lihat ${product.name} ${arrow}</a></div>
+    <a href="${example?.href ?? product.href}" class="text-link">${example?.linkLabel ?? `Lihat ${product.name}`} ${arrow}</a></div>
     ${visual}</div>
     <div class="chapter-track" aria-hidden="true">${product.steps.map((_, i) => `<i class="${index === i ? 'lit' : ''}"></i>`).join('')}</div></section>`;
 }

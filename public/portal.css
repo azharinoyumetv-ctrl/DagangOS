@@ -96,8 +96,21 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .work-visual > img { width: 100%; height: 100%; object-fit: cover }
 .work-visual[data-room] { container-type: size }
 .work-visual.software { background: #e1e7df; padding: 3.5% }
-.work-visual.software img, .work-visual.model img { object-fit: contain }
-.work-visual.model { background:#f5ecdf }
+.work-visual.software img { object-fit: contain }
+.work-visual.web-example {
+  aspect-ratio: auto;
+  display: grid;
+  align-items: center;
+  padding: clamp(10px, 1.9vw, 24px);
+  background: #dfe8ee;
+}
+.web-example picture { display: block; min-width: 0 }
+.web-example img {
+  width: 100%;
+  height: auto;
+  border: 1px solid #c7d4dc;
+  border-radius: 8px;
+}
 .chapter-track { display: flex; gap: 5px; position: absolute; bottom: 10px; left: 8%; width: 84% }
 .chapter-track i { height: 3px; flex: 1; background: #adada5 }
 .chapter-track .lit { background: #118360 }
@@ -188,7 +201,7 @@ a:hover .arrow { transform: translate(2px,-2px) }
   @view-transition { navigation: auto }
   ::view-transition-old(root) { animation-duration: .16s }
   ::view-transition-new(root) { animation-duration: .27s }
-  .work-visual > img, .work-visual[data-room], .industry-detail { animation: scene-in .55s ease-out both }
+  .work-visual > img, .work-visual[data-room], .web-example picture, .industry-detail { animation: scene-in .55s ease-out both }
   @keyframes scene-in { from { opacity: .65; transform: translateY(6px) } to { opacity: 1; transform: none } }
 }
 @media (prefers-reduced-motion: reduce) {
