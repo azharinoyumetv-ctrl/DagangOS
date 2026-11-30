@@ -25,8 +25,7 @@ export const portalInformationDocuments = {
   '/kontak': {
     title: 'Kontak — DagangOS',
     description: 'Hubungi PT DagangOS Digital Indonesia melalui email atau WhatsApp untuk informasi produk, dukungan, dan kerja sama.',
-    content: '<span class="eyebrow">Kontak resmi DagangOS</span><h1>Mari bicara tentang<br><em>kebutuhan bisnis Anda.</em></h1><p>Informasi produk, dukungan layanan, atau kerja sama. Hubungi tim kami melalui kanal resmi berikut.</p>',
-    details: `<section class="contact-cover" aria-label="Kanal kontak resmi"><div><h1>Kontak</h1><div class="contact-rail">
+    details: `<section class="contact-cover" aria-label="Kanal kontak resmi"><div><h1>Kontak</h1><p class="lede">Hubungi tim DagangOS untuk informasi produk, dukungan layanan, atau kerja sama.</p><div class="contact-rail">
       <a href="mailto:contact@dagangos.com"><i aria-hidden="true">✉</i> contact@dagangos.com</a>
       <a href="https://wa.me/628999155182"><i aria-hidden="true">☏</i> WhatsApp</a>
       <address><i aria-hidden="true">⌖</i> Subang, Jawa Barat</address></div></div>
