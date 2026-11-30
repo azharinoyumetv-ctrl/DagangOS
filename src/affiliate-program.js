@@ -8,6 +8,7 @@ import { createIdentitySession, identityConfigured, readIdentitySession } from '
 const day = 86400000;
 const affiliateRoot = '/affiliate-program';
 const identityPath = `${affiliateRoot}/identitas`;
+const monthlyIdentityLimit = 25;
 const legacyAffiliateRoot = '/affiliate';
 const accessPattern = /^[a-f0-9]{64}$/;
 const productPattern = /^[a-z][a-z0-9-]{0,39}$/;
@@ -1061,12 +1062,39 @@ function identityPage(hasSession, status = '') {
   const message = identityMessages[status];
   const canContinue = !status || status === 'in progress' || status === 'expired';
   return page('Verifikasi identitas afiliasi', `<p>Email Anda telah terverifikasi. Selesaikan pemeriksaan identitas untuk membuka dasbor dan mengaktifkan kode afiliasi.</p>
-    <p>Anda akan diarahkan ke Didit untuk verifikasi dokumen identitas dan swafoto. DagangOS menyimpan nama terverifikasi, referensi, dan status pemeriksaan. Baca <a href="https://didit.me/terms/identity-verification/">ketentuan verifikasi Didit</a>.</p>
+    <p>Didit memproses dokumen identitas dan swafoto Anda untuk memverifikasi identitas dan membantu mencegah penyalahgunaan program. DagangOS menyimpan nama terverifikasi, referensi sesi, dan waktu persetujuan. Baca <a href="https://didit.me/terms/verification-privacy-notice/">pemberitahuan privasi Didit</a> dan <a href="/kebijakan-privasi">Kebijakan Privasi DagangOS</a>.</p>
     ${message ? `<p role="status">${message}</p>` : ''}
     <form method="post" action="${identityPath}">
       ${canContinue ? `<button type="submit" name="action" value="continue">${hasSession && status !== 'expired' ? 'Lanjutkan verifikasi' : 'Mulai verifikasi identitas'}</button>` : ''}
       ${hasSession ? '<button type="submit" name="action" value="check">Periksa hasil</button>' : ''}
     </form>`);
+}
+
+async function startAffiliateIdentity(db, env, url, account, now) {
+  const attempt = crypto.randomUUID();
+  const period = new Date(now + 7 * 3600000).toISOString().slice(0, 7);
+  const sessionId = account.provider_session_id;
+  // Count the attempt before contacting Didit. A timeout can still create a session.
+  const reserved = await statement(db, `INSERT INTO affiliate_identity_starts (id, affiliate_id, period, started_at)
+    SELECT ?, ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM affiliate_identity_starts WHERE period = ?) < ?
+    AND EXISTS (SELECT 1 FROM affiliate_identity_checks WHERE affiliate_id = ? AND provider_session_id IS ? AND verified_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM affiliate_identity_starts WHERE affiliate_id = ? AND finished_at IS NULL AND started_at > ?)`,
+    attempt, account.id, period, now, period, monthlyIdentityLimit, account.id, sessionId, account.id, now - 60000).run();
+  if (!reserved.meta.changes) {
+    const count = await statement(db, 'SELECT COUNT(*) AS total FROM affiliate_identity_starts WHERE period = ?', period).first('total');
+    return count >= monthlyIdentityLimit
+      ? page('Kuota verifikasi afiliasi bulan ini penuh', `<p>Email Anda sudah terverifikasi. Anda dapat memulai pemeriksaan identitas lagi pada tanggal 1 bulan depan (WIB).</p><p><a href="${identityPath}">Kembali ke verifikasi identitas</a></p>`, 429)
+      : redirect(identityPath);
+  }
+  try {
+    const created = await createIdentitySession(env, account.id, `${url.origin}${identityPath}`);
+    const saved = await statement(db, `UPDATE affiliate_identity_checks SET provider_session_id = ?
+      WHERE affiliate_id = ? AND provider_session_id IS ? AND verified_at IS NULL`, created.id, account.id, sessionId).run();
+    return redirect(saved.meta.changes ? created.url : identityPath);
+  } finally {
+    await statement(db, 'UPDATE affiliate_identity_starts SET finished_at = ? WHERE id = ?', Date.now(), attempt).run();
+  }
 }
 
 async function affiliateIdentity(db, request, env, url) {
@@ -1091,10 +1119,7 @@ async function affiliateIdentity(db, request, env, url) {
   try {
     if (sessionId) decision = await readIdentitySession(env, account.id, sessionId);
     if (action === 'continue' && (!decision || decision.status === 'expired')) {
-      const created = await createIdentitySession(env, account.id, `${url.origin}${identityPath}`);
-      const saved = await statement(db, `UPDATE affiliate_identity_checks SET provider_session_id = ?
-        WHERE affiliate_id = ? AND provider_session_id IS ? AND verified_at IS NULL`, created.id, account.id, sessionId).run();
-      return redirect(saved.meta.changes ? created.url : identityPath);
+      return await startAffiliateIdentity(db, env, url, account, now);
     }
   } catch {
     return identityUnavailable();
