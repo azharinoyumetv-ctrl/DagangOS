@@ -7,14 +7,17 @@ const legalPages = [
 ];
 
 function legalDocument(pathname, title, description, content) {
+  const sections = [...content.matchAll(/<section><h2>(.*?)<\/h2>([\s\S]*?)<\/section>/g)];
+  const intro = content.split('<section>')[0];
+  const label = heading => heading.replace(/^\d+\.\s*/, '');
   return {
     title: `${title} — DagangOS`,
     description,
-    content: `<span class="eyebrow">Informasi legal</span><h1>${title}</h1><p>${description}</p>`,
-    details: `<nav class="shell legal-nav" aria-label="Dokumen legal">${legalPages.map(([href, label]) => `<a href="${href}"${href === pathname ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-      <article class="shell information-prose">${content}
-        <section><h2>Kontak</h2><p>Pertanyaan mengenai kebijakan ini dapat dikirim ke ${email}.</p><p><strong>${company}</strong><br>Subang, Jawa Barat, Indonesia</p><a href="/kontak">Lihat semua kanal kontak resmi ↗</a></section>
-      </article>`,
+    content: `<h1>${title}</h1>`,
+    contents: `<strong>${title}</strong>${sections.map(([, heading], i) => `<a href="#bagian-${i+1}">${label(heading)}</a>`).join('')}`,
+    details: `<article class="information-prose policy-sections">${sections.map(([, heading, body], i) => `<details id="bagian-${i+1}"><summary>${heading}</summary><div>${body}</div></details>`).join('')}
+      <div class="policy-intro">${intro}<p>Pertanyaan mengenai kebijakan ini dapat dikirim ke ${email}.</p></div></article>
+      <nav class="legal-nav" aria-label="Dokumen legal">${legalPages.map(([href, name]) => `<a href="${href}"${href === pathname ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`,
   };
 }
 
@@ -23,11 +26,11 @@ export const portalInformationDocuments = {
     title: 'Kontak — DagangOS',
     description: 'Hubungi PT DagangOS Digital Indonesia melalui email atau WhatsApp untuk informasi produk, dukungan, dan kerja sama.',
     content: '<span class="eyebrow">Kontak resmi DagangOS</span><h1>Mari bicara tentang<br><em>kebutuhan bisnis Anda.</em></h1><p>Informasi produk, dukungan layanan, atau kerja sama. Hubungi tim kami melalui kanal resmi berikut.</p>',
-    details: `<section class="shell contact-grid" aria-label="Kanal kontak resmi">
-      <a class="contact-card" href="mailto:contact@dagangos.com"><span class="eyebrow">Email</span><h2>contact@dagangos.com</h2><p>Pertanyaan produk, dukungan, dan kerja sama.</p><span class="contact-action">Kirim email ↗</span></a>
-      <a class="contact-card" href="https://wa.me/628999155182"><span class="eyebrow">WhatsApp</span><h2>+62 899 9155 182</h2><p>Bicarakan kebutuhan bisnis Anda dengan tim kami.</p><span class="contact-action">Buka WhatsApp ↗</span></a>
-      <div class="contact-card"><span class="eyebrow">Identitas perusahaan</span><h2>${company}</h2><address>Subang, Jawa Barat, Indonesia</address></div>
-    </section>
+    details: `<section class="contact-cover" aria-label="Kanal kontak resmi"><div><h1>Kontak</h1><div class="contact-rail">
+      <a href="mailto:contact@dagangos.com"><i aria-hidden="true">✉</i> contact@dagangos.com</a>
+      <a href="https://wa.me/628999155182"><i aria-hidden="true">☏</i> WhatsApp</a>
+      <address><i aria-hidden="true">⌖</i> Subang, Jawa Barat</address></div></div>
+      <img src="/assets/atelier/merchant-street.webp" alt="Deretan toko, restoran, dan studio"></section>
     <section class="shell information-links"><h2>Temukan layanan yang Anda butuhkan.</h2><div class="information-link-list"><a href="/geraina">Geraina POS <span>Retail ↗</span></a><a href="/dapuros">DapurOS <span>Restoran &amp; F&amp;B ↗</span></a><a href="https://wmp.dagangos.com/">DagangOS Web <span>Website &amp; platform ↗</span></a></div></section>
     <section class="shell information-links"><h2>Informasi legal</h2><p>Pelajari ketentuan layanan, penggunaan data pribadi, dan kebijakan pembatalan kami.</p><nav class="legal-nav" aria-label="Dokumen legal">${legalPages.map(([href, label]) => `<a href="${href}">${label} ↗</a>`).join('')}</nav></section>`,
   },

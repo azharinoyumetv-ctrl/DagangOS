@@ -1,0 +1,93 @@
+/* Keep the lettering attached to the same photo coordinates when a room is cropped. */
+.scene-surface {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, calc(100cqh * 1672 / 941));
+  aspect-ratio: 1672 / 941;
+  translate: -50% -50%;
+}
+
+.scene-surface > img {
+  width: 100%;
+  height: 100%;
+}
+
+.product-sign {
+  position: absolute;
+  left: var(--sign-x);
+  top: var(--sign-y);
+  width: var(--sign-width);
+  pointer-events: none;
+  --letter-depth: clamp(.85px, .19cqw, 2px);
+  transform: translate(-50%, -50%) rotate(var(--sign-angle)) skewX(var(--sign-shear)) scaleY(var(--sign-height, 1));
+  /* A lit edge, two solid extrusion steps, and a softer shadow on the mounting surface. */
+  filter: drop-shadow(0 calc(var(--letter-depth) * -.35) 0 var(--letter-highlight))
+    drop-shadow(calc(var(--letter-depth) * .5) calc(var(--letter-depth) * .65) 0 var(--letter-edge))
+    drop-shadow(calc(var(--letter-depth) * .4) calc(var(--letter-depth) * .5) 0 var(--letter-side))
+    drop-shadow(1px 2px 2px #130d0bb3);
+}
+
+.product-sign img {
+  width: 100%;
+  height: auto;
+}
+
+.product-sign .sign-logo {
+  clip-path: inset(0 calc(100% - var(--letter-start)) 0 0);
+}
+
+.product-sign .sign-lettering {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--letter-start));
+  filter: var(--letter-face, saturate(.86));
+}
+
+/* Freestanding enamel letters on the front edge, left of the register. */
+[data-room="geraina-interior"] {
+  --letter-start: 29.8%;
+  --sign-x: 65%;
+  --sign-y: 64.6%;
+  --sign-width: 19.6%;
+  --sign-angle: -.6deg;
+  --sign-shear: -5deg;
+  --sign-height: .94;
+  --letter-face: brightness(0) invert(91%) sepia(17%) saturate(281%) hue-rotate(61deg);
+  --letter-highlight: #c9d4bd;
+  --letter-edge: #29594c;
+  --letter-side: #213b32;
+}
+
+/* Brass letters follow the angle of the copper counter. */
+[data-room="dapur-interior"] {
+  --letter-start: 30%;
+  --sign-x: 39.6%;
+  --sign-y: 66%;
+  --sign-width: 10.4%;
+  --sign-angle: 11deg;
+  --sign-shear: 9deg;
+  --letter-face: brightness(0) saturate(100%) invert(86%) sepia(26%) saturate(574%) hue-rotate(341deg);
+  --letter-highlight: #fff0b8;
+  --letter-edge: #95602b;
+  --letter-side: #593316;
+}
+
+/* Brushed silver picks up the violet lighting above the studio display. */
+[data-room="web-interior"] {
+  --letter-start: 22.5%;
+  --sign-x: 85%;
+  --sign-y: 9.1%;
+  --sign-width: 14.6%;
+  --sign-angle: -9deg;
+  --sign-shear: -9deg;
+  --letter-face: brightness(0) invert(88%) sepia(14%) saturate(520%) hue-rotate(222deg);
+  --letter-highlight: #f2e9ff;
+  --letter-edge: #a28ab9;
+  --letter-side: #4e3b66;
+}
+
+[data-room="web-interior"] .scene-surface {
+  top: 0;
+  translate: -50% 0;
+}
