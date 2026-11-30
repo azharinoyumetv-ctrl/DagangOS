@@ -50,8 +50,8 @@ function productGallery() {
     <div class="exhibit-caption"><h2>${p.name}</h2><p>${p.summary}</p><span class="text-link">Lihat produk ${arrow}</span></div>
   </a>`).join('')}</div>`;
 }
-function comingSoon() {
-  return `<div class="upcoming"><strong>Segera hadir</strong>${upcoming.map(([id, name]) => `<span id="${id}">${name}</span>`).join('')}</div>`;
+function comingSoon(label = 'Segera hadir') {
+  return `<div class="upcoming"><strong>${label}</strong>${upcoming.map(([id, name]) => `<span id="${id}">${name}</span>`).join('')}</div>`;
 }
 function headquarters(sizes) {
   return `<img src="${art('dagangos-headquarters')}" srcset="${art('dagangos-headquarters-900')} 900w, ${art('dagangos-headquarters')} 1774w" sizes="${sizes}" width="1774" height="887" alt="Gedung DagangOS dengan logo di fasad, toko Geraina di kiri, dapur DapurOS di kanan, dan studio DagangOS Web di lantai atas." fetchpriority="high">`;
@@ -76,8 +76,16 @@ function home() {
   return pavilion('Satu ekosistem untuk bisnis Indonesia.', 'DagangOS menyatukan kasir toko, operasional restoran, dan website bisnis Anda.', `<a class="primary" href="/produk">Jelajahi Produk ${arrow}</a>`)
     + `<section class="shell section"><div class="section-head"><h2>Jelajahi ekosistem</h2><a class="text-link" href="/solusi">Lihat alur kerja ${arrow}</a></div>
       <div class="product-links">${products.map(p => `<a href="${p.href}"><span class="model-stage"><img src="${art(p.object)}" loading="lazy" alt=""></span><div><h3>${p.name}</h3><p>${p.summary}</p></div>${arrow}</a>`).join('')}</div>
-      ${comingSoon()}</section>
-      <section class="shell"><div class="gaming-division"><div><h2>Renkai Studio</h2><p>Divisi gaming DagangOS</p></div><a href="${renkaiSite}" class="text-link">Kunjungi Renkai Studio ${arrow}</a></div></section>
+      <article class="renkai-feature" id="renkai-studio" aria-labelledby="renkai-title">
+        <img class="renkai-art" src="${art('renkai-crosscut')}" width="1672" height="941" alt="" loading="lazy">
+        <div class="renkai-copy">
+          <p class="renkai-status">Segera hadir</p>
+          <h3 id="renkai-title">Renkai Studio</h3>
+          <p>Server game untuk bermain bersama.</p>
+          <a href="${renkaiSite}" class="renkai-link">Kunjungi Renkai Studio ${arrow}</a>
+        </div>
+      </article>
+      ${comingSoon('Aplikasi dalam pengembangan')}</section>
       <section class="shell section section-head"><div><h2>Program Afiliasi</h2><p>Bantu pelaku usaha menemukan aplikasi yang tepat.</p></div><a href="/affiliate-program" class="text-link">Kenali Program Afiliasi ${arrow}</a></section>`;
 }
 function catalog() {
@@ -112,7 +120,7 @@ function industry(params) {
 }
 function about() {
   return `<section class="company-hero">${headquarters('(max-width:700px) 100vw, (min-width:1600px) 1040px, 65vw')}<div><p class="eyebrow">Tentang Kami</p><h1>Dibangun untuk bisnis Indonesia.</h1></div></section>`
-    + `<section class="shell section"><h2>PT DagangOS Digital Indonesia</h2><p class="lede">Subang, Jawa Barat</p><div class="section-head"><p>Setiap produk mengikuti pekerjaan yang dilayani. Geraina POS berfokus pada retail, DapurOS pada restoran, dan DagangOS Web pada kehadiran digital bisnis.</p><a class="text-link" href="/kontak">Hubungi kami ${arrow}</a></div><p><a class="text-link" href="${renkaiSite}">Renkai Studio</a> adalah divisi gaming DagangOS.</p></section>`;
+    + `<section class="shell section"><h2>PT DagangOS Digital Indonesia</h2><p class="lede">Subang, Jawa Barat</p><div class="section-head"><p>Setiap produk mengikuti pekerjaan yang dilayani. Geraina POS berfokus pada retail, DapurOS pada restoran, dan DagangOS Web pada kehadiran digital bisnis.</p><a class="text-link" href="/kontak">Hubungi kami ${arrow}</a></div><p><a class="text-link" href="${renkaiSite}">Renkai Studio</a> mengembangkan server game dan ruang bermain bersama sebagai bagian dari DagangOS.</p></section>`;
 }
 function resources() {
   const links = [['/geraina/pricing','Harga Geraina POS'], ['/dapuros/pricing','Harga DapurOS'], [web.href + '/pricing','Harga DagangOS Web'], ['/geraina/android','Geraina untuk Android'], ['/dapuros/android','DapurOS untuk Android'], ['/kontak','Kanal kontak resmi'], ['mailto:contact@dagangos.com','contact@dagangos.com'], ['mailto:support@dagangos.com','Email dukungan'], ['/syarat-ketentuan','Syarat &amp; Ketentuan'], ['/kebijakan-privasi','Kebijakan Privasi'], ['/kebijakan-refund','Refund &amp; Pembatalan']];

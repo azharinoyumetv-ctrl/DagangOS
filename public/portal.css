@@ -344,12 +344,82 @@ a:hover .arrow { transform: translate(2px,-2px) }
   .contact-cover>div,.resource-spread>div { padding: 32px var(--gutter) 22px }
 }
 
-.gaming-division {
-  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
-  gap:1.25rem; padding:clamp(1.5rem,4vw,3.5rem);
-  background:#111b26; color:#f6f3ea; border-radius:14px;
+.renkai-feature {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  margin-top: clamp(18px, 2vw, 32px);
+  min-height: clamp(280px, 25vw, 362px);
+  border: 1px solid #27363d;
+  border-radius: 14px;
+  background: #090f12;
+  color: #f3f6f5;
 }
-.gaming-division p { color:#c5d1da; margin-top:6px }
-.gaming-division .text-link { color:#c3eee8 }
+.renkai-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 73%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 78% 55%;
+  mask-image: linear-gradient(90deg, transparent, #000 36%);
+}
+.renkai-copy {
+  position: relative;
+  width: min(54%, 600px);
+  padding: clamp(30px, 4vw, 60px);
+}
+.renkai-copy p { color: #d3dfe0 }
+.renkai-copy .renkai-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #a1eaf1;
+  font: 650 12px/1.35 var(--body);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+.renkai-status::before {
+  content: "";
+  width: 21px;
+  height: 5px;
+  background: #a1eaf1;
+  transform: skewX(-32deg);
+}
+.renkai-copy h3 {
+  margin: 16px 0 10px;
+  font-size: clamp(38px, 5vw, 72px);
+  line-height: .98;
+}
+.renkai-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 15px;
+  min-height: 44px;
+  margin-top: 24px;
+  padding: 9px 16px;
+  border: 1px solid #a1eaf1;
+  border-radius: 6px;
+  background: #a1eaf1;
+  color: #091417;
+  font-size: 14px;
+  font-weight: 750;
+}
+.renkai-link:hover { background: #d7f8fa }
+@media (max-width: 700px) {
+  .renkai-feature { min-height: 0 }
+  .renkai-art {
+    position: static;
+    width: 100%;
+    height: clamp(130px, 41vw, 254px);
+    object-position: 86% 57%;
+    mask-image: linear-gradient(#000 80%, transparent);
+  }
+  .renkai-copy { width: 100%; padding: 12px 24px 28px }
+  .renkai-copy h3 { margin-top: 12px }
+  .renkai-link { margin-top: 18px }
+}
 .catalog-available { font-size:clamp(1.25rem,2vw,1.75rem); margin-block:1.5rem 0 }
 .catalog-downloads { display:flex; flex-wrap:wrap; gap:12px 28px; max-width:1440px; margin:24px auto 0 }
