@@ -3,9 +3,11 @@ import { subscriptionBackendHost } from './subscription-products.js';
 import { reviewAffiliatePayout, availableSql, cutoff } from './affiliate-payout-review.js';
 import { decryptDestination } from './affiliate-payout-execute.js';
 import { AFFILIATE_AGREEMENT_VERSION, AFFILIATE_AGREEMENT_PATH, AFFILIATE_AGREEMENT_BODY } from './affiliate-terms.js';
+import { createIdentitySession, identityConfigured, readIdentitySession } from './affiliate-identity.js';
 
 const day = 86400000;
 const affiliateRoot = '/affiliate-program';
+const identityPath = `${affiliateRoot}/identitas`;
 const legacyAffiliateRoot = '/affiliate';
 const accessPattern = /^[a-f0-9]{64}$/;
 const productPattern = /^[a-z][a-z0-9-]{0,39}$/;
@@ -493,6 +495,8 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
   const token = cookieValue(request, sessionCookie);
   const account = accessPattern.test(token || '') && await statement(db,
     'SELECT id, code, name, created_at FROM affiliates WHERE access_hash = ? AND active = 1', await hash(token)).first();
+  const identityRequired = env.AFFILIATE_IDENTITY_REQUIRED === 'on';
+  if (!account && identityRequired && await pendingIdentityAccount(db, token)) return redirect(identityPath);
   const payoutPolicy = await db.prepare('SELECT minimum_idr, payout_day, wait_days FROM affiliate_payout_policy WHERE id = 1').first();
   const referralPolicy = await db.prepare('SELECT scope, referral_days, conversion_days FROM affiliate_policy WHERE id = 1').first();
   const referralReady = env.AFFILIATE_CHECKOUT === 'on' && referralPolicy?.referral_days && referralPolicy?.conversion_days;
@@ -510,7 +514,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
         </div>
         <img class="affiliate-pavilion" src="/assets/atelier/merchant-street.webp" alt="" width="1440" height="960">
       </section>
-      <section class="affiliate-section affiliate-join"><div class="affiliate-join-copy"><span class="affiliate-kicker">MULAI BERGABUNG</span><h2>Siap menjadi mitra DagangOS?</h2><p>Setelah email Anda terverifikasi, Anda akan mendapatkan kode afiliasi dan akses ke dasbor.</p></div>
+      <section class="affiliate-section affiliate-join"><div class="affiliate-join-copy"><span class="affiliate-kicker">MULAI BERGABUNG</span><h2>Siap menjadi mitra DagangOS?</h2><p>${identityRequired ? 'Verifikasi email dan identitas untuk mengaktifkan kode afiliasi dan akses ke dasbor.' : 'Setelah email Anda terverifikasi, Anda akan mendapatkan kode afiliasi dan akses ke dasbor.'}</p></div>
         <div class="affiliate-form-card">
           <section id="masuk" tabindex="-1" aria-labelledby="affiliate-login-title">
             <h2 id="affiliate-login-title">Masuk ke dasbor afiliasi</h2>
@@ -520,7 +524,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
           </section>
           <section id="daftar" tabindex="-1" aria-labelledby="affiliate-register-title">
             <h2 id="affiliate-register-title">Daftar afiliasi</h2>
-            <form method="post" action="${affiliateRoot}/register"><label for="name">Nama</label><input id="name" name="name" maxlength="100" required autocomplete="name" placeholder="Nama lengkap">
+            <form method="post" action="${affiliateRoot}/register"><label for="name">${identityRequired ? 'Nama lengkap sesuai dokumen identitas' : 'Nama'}</label><input id="name" name="name" maxlength="100" required autocomplete="name" placeholder="Nama lengkap">
         <label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="nama@email.com">
         <input type="hidden" name="agreement_version" value="${AFFILIATE_AGREEMENT_VERSION}"><label class="affiliate-agreement-check"><input type="checkbox" name="agreement" value="yes" required><span>Saya telah membaca dan menyetujui <a href="${AFFILIATE_AGREEMENT_PATH}">ketentuan program afiliasi</a>.</span></label>
         <button type="submit"${env.RESEND_API_KEY ? '' : ' disabled aria-describedby="email-unavailable"'}>Kirim tautan verifikasi <span aria-hidden="true">↗</span></button></form>
@@ -531,7 +535,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
         </div>
       </section>
       <section id="cara-kerja" class="affiliate-section"><div class="affiliate-section-heading"><div><span class="affiliate-kicker">CARA KERJA</span><h2>Dari rekomendasi hingga komisi.</h2></div><p>Pendaftaran dimulai dengan verifikasi email. Komisi dihitung saat pembelian yang memenuhi syarat telah terverifikasi.</p></div>
-        <div class="affiliate-steps"><article><span>01</span><h3>Daftar dan verifikasi</h3><p>Isi nama dan email, lalu buka tautan verifikasi untuk membuat akun afiliasi.</p></article><article><span>02</span><h3>Bagikan rekomendasi</h3><p>Gunakan kode afiliasi atau tautan khusus produk dari dasbor Anda.</p></article><article><span>03</span><h3>Pantau hasilnya</h3><p>Lihat kunjungan, pembelian tercatat, dan komisi di dasbor afiliasi.</p></article></div>
+        <div class="affiliate-steps"><article><span>01</span><h3>Daftar dan verifikasi</h3><p>${identityRequired ? 'Isi nama dan email, konfirmasi tautan yang kami kirim, lalu selesaikan verifikasi identitas.' : 'Isi nama dan email, lalu buka tautan verifikasi untuk membuat akun afiliasi.'}</p></article><article><span>02</span><h3>Bagikan rekomendasi</h3><p>Gunakan kode afiliasi atau tautan khusus produk dari dasbor Anda.</p></article><article><span>03</span><h3>Pantau hasilnya</h3><p>Lihat kunjungan, pembelian tercatat, dan komisi di dasbor afiliasi.</p></article></div>
       </section>
       <section class="affiliate-section affiliate-details"><div><span class="affiliate-kicker">KETENTUAN PROGRAM</span><h2>Jelas sejak awal.</h2><p>${referralReady ? `Rujukan berlaku untuk pembelian pertama yang memenuhi syarat ${referralPolicy.scope === 'merchant_product' ? 'pada masing-masing produk' : 'di DagangOS'}.` : 'Rincian rujukan akan tersedia setelah program siap.'}</p></div>
         <div class="affiliate-facts"><div><b>14 hari</b><span>Pelanggan dapat mencoba produk selama masa trial. Trial belum menghasilkan komisi.</span></div>${referralReady ? `<div><b>10% komisi</b><span>Komisi dihitung dari harga satu bulan paket untuk pembelian pertama yang memenuhi syarat, termasuk paket tahunan.</span></div><div><b>10% diskon</b><span>Pelanggan yang memenuhi syarat mendapat diskon untuk pembelian paket pertama.</span></div><div><b>${referralPolicy.referral_days} / ${referralPolicy.conversion_days} hari</b><span>Tautan berlaku ${referralPolicy.referral_days} hari sebelum pendaftaran; rujukan tersimpan berlaku ${referralPolicy.conversion_days} hari sejak pendaftaran untuk pembayaran pertama.</span></div>` : '<div><b>Rujukan</b><span>Ketentuan rujukan masih dalam persiapan.</span></div>'}<div><b>Pembayaran bulanan</b><span>${payoutText || 'Ketentuan pembayaran tersedia melalui tim DagangOS.'}</span></div></div>
@@ -847,6 +851,7 @@ async function registerAffiliate(db, request, env, url) {
   if (request.method !== 'POST') return redirect(affiliateRoot + '#daftar');
   if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', `<a href="${affiliateRoot}">Kembali</a>`, 403);
   if (!env.RESEND_API_KEY) return page('Pendaftaran belum tersedia', `<p>Silakan hubungi tim DagangOS.</p>`, 503);
+  if (env.AFFILIATE_IDENTITY_REQUIRED === 'on' && !identityConfigured(env, url)) return identityUnavailable();
   const raw = await request.text();
   if (raw.length > 2048) return page('Permintaan tidak valid', `<a href="${affiliateRoot}">Kembali</a>`, 413);
   const form = new URLSearchParams(raw);
@@ -970,7 +975,7 @@ async function verifyAffiliateRecovery(db, request, url, token) {
   return response;
 }
 
-async function verifyAffiliate(db, request, url, token) {
+async function verifyAffiliate(db, request, env, url, token) {
   if (!token && request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', '', 403);
     const raw = await request.text();
@@ -991,15 +996,27 @@ async function verifyAffiliate(db, request, url, token) {
   }
   if (request.method !== 'POST') return page('Metode tidak didukung', '', 405);
   if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', '', 403);
+  const identityRequired = env.AFFILIATE_IDENTITY_REQUIRED === 'on';
+  if (identityRequired && !identityConfigured(env, url)) return identityUnavailable();
   const pending = await statement(db, `UPDATE affiliate_verification_requests SET consumed_at = ?
     WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ? RETURNING email_hash, name`, now, tokenHash, now).first();
   if (!pending) return page('Tautan kedaluwarsa', `<p>Minta tautan baru di halaman afiliasi.</p><a href="${affiliateRoot}">Kembali</a>`, 410);
   await statement(db, 'UPDATE affiliate_verification_requests SET consumed_at = ? WHERE email_hash = ? AND consumed_at IS NULL', now, pending.email_hash).run();
   const access = hex(crypto.getRandomValues(new Uint8Array(32)));
   const code = hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase();
-  const account = await statement(db, `INSERT INTO affiliates (id, code, name, email_hash, access_hash, created_at)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email_hash) DO UPDATE SET access_hash = excluded.access_hash
-    WHERE affiliates.active = 1 RETURNING id, code`, crypto.randomUUID(), code, pending.name, pending.email_hash, await hash(access), now).first();
+  const id = crypto.randomUUID();
+  const enrollment = statement(db, `INSERT INTO affiliates (id, code, name, email_hash, access_hash, created_at, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email_hash) DO UPDATE SET access_hash = excluded.access_hash
+    WHERE affiliates.active = 1 ${identityRequired ? 'OR EXISTS (SELECT 1 FROM affiliate_identity_checks WHERE affiliate_id = affiliates.id AND verified_at IS NULL)' : ''}
+    RETURNING id, code, active`, id, code, pending.name, pending.email_hash, await hash(access), now, identityRequired ? 0 : 1);
+  let account;
+  if (identityRequired) {
+    const [enrolled] = await db.batch([enrollment, statement(db, `INSERT INTO affiliate_identity_checks (affiliate_id)
+      SELECT id FROM affiliates WHERE id = ? AND active = 0`, id)]);
+    [account] = enrolled.results;
+  } else {
+    account = await enrollment.first();
+  }
   if (!account) return page('Akun dalam peninjauan', '<p>Hubungi tim DagangOS untuk bantuan.</p>', 403);
   await statement(db, `INSERT INTO affiliate_agreement_acceptances (affiliate_id,version,accepted_at,source)
     SELECT ?,version,accepted_at,'signup' FROM affiliate_signup_agreements WHERE token_hash=?
@@ -1007,12 +1024,86 @@ async function verifyAffiliate(db, request, url, token) {
   await statement(db, `INSERT INTO affiliate_email_signals (affiliate_id,normalized_hash)
     SELECT ?,normalized_hash FROM affiliate_signup_email_signals WHERE token_hash=?
     ON CONFLICT (affiliate_id) DO UPDATE SET normalized_hash=excluded.normalized_hash`,account.id,tokenHash).run();
-  const response = page('Email terverifikasi', `<p>Akun afiliasi siap digunakan. Kode afiliasi Anda: <strong>${escape(account.code)}</strong>.</p>
+  const session = cookie(sessionCookie, access, affiliateRoot);
+  if (!account.active) return redirect(identityPath, session);
+  const response = affiliateActivated('Email terverifikasi', account.code, access);
+  response.headers.append('Set-Cookie', session);
+  return response;
+}
+
+function affiliateActivated(title, code, access) {
+  return page(title, `<p>Akun afiliasi siap digunakan. Kode afiliasi Anda: <strong>${escape(code)}</strong>.</p>
     <p>Simpan kode akses dasbor ini di tempat aman. Kode akses berbeda dari kode afiliasi dan hanya ditampilkan sekarang.</p>
     <label for="new-access">Kode akses dasbor</label><div class="affiliate-copy"><input id="new-access" value="${access}" readonly><button type="button" data-copy-for="new-access" hidden>Salin</button></div><span class="affiliate-copy-status" aria-live="polite"></span>
     <p>Jika kode akses hilang, gunakan <a href="${affiliateRoot}/recover">pemulihan kode akses</a>.</p><p><a href="${affiliateRoot}">Buka dasbor</a></p>`);
-  response.headers.append('Set-Cookie', cookie(sessionCookie, access, affiliateRoot));
-  return response;
+}
+
+function identityUnavailable() {
+  return page('Verifikasi identitas belum tersedia', `<p>Silakan coba lagi nanti.</p><p><a href="${affiliateRoot}">Kembali ke Program Afiliasi</a></p>`, 503);
+}
+
+async function pendingIdentityAccount(db, token) {
+  if (!accessPattern.test(token || '')) return null;
+  return statement(db, `SELECT a.id, a.code, checks.provider_session_id
+    FROM affiliates a JOIN affiliate_identity_checks checks ON checks.affiliate_id = a.id
+    WHERE a.access_hash = ? AND a.active = 0 AND checks.verified_at IS NULL`, await hash(token)).first();
+}
+
+function identityPage(hasSession, message = '') {
+  return page('Verifikasi identitas afiliasi', `<p>Email Anda telah terverifikasi. Selesaikan pemeriksaan identitas untuk membuka dasbor dan mengaktifkan kode afiliasi.</p>
+    <p>Anda akan diarahkan ke Didit untuk verifikasi dokumen identitas dan swafoto. DagangOS menyimpan nama terverifikasi, referensi, dan status pemeriksaan. Baca <a href="https://didit.me/terms/identity-verification/">ketentuan verifikasi Didit</a>.</p>
+    ${message ? `<p role="status">${message}</p>` : ''}
+    <form method="post" action="${identityPath}">
+      <button type="submit" name="action" value="continue">${hasSession ? 'Lanjutkan verifikasi' : 'Mulai verifikasi identitas'}</button>
+      ${hasSession ? '<button type="submit" name="action" value="check">Periksa hasil</button>' : ''}
+    </form>`);
+}
+
+async function affiliateIdentity(db, request, env, url) {
+  if (env.AFFILIATE_IDENTITY_REQUIRED !== 'on') return page('Halaman tidak ditemukan', '', 404);
+  if (!identityConfigured(env, url)) return identityUnavailable();
+  const token = cookieValue(request, sessionCookie);
+  const account = await pendingIdentityAccount(db, token);
+  if (!account) return redirect(`${affiliateRoot}#daftar`);
+  const sessionId = account.provider_session_id;
+  if (request.method === 'GET' || request.method === 'HEAD') return identityPage(Boolean(sessionId));
+  if (request.method !== 'POST') return page('Metode tidak didukung', '', 405);
+  if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid', '', 403);
+  const raw = await request.text();
+  const action = new URLSearchParams(raw).get('action');
+  if (raw.length > 128 || !['continue', 'check'].includes(action)) return page('Permintaan tidak valid', '', 400);
+  if (!sessionId && action === 'check') return identityPage(false);
+  const now = Date.now();
+  if (!await enrollmentLimit(db, `identity:${account.id}`, now, 24)) {
+    return page('Terlalu banyak permintaan', `<p>Tunggu satu jam sebelum mencoba lagi.</p><p><a href="${identityPath}">Kembali ke verifikasi identitas</a></p>`, 429);
+  }
+  let decision;
+  try {
+    if (sessionId) decision = await readIdentitySession(env, account.id, sessionId);
+    if (action === 'continue' && (!decision || decision.status === 'expired')) {
+      const created = await createIdentitySession(env, account.id, `${url.origin}${identityPath}`);
+      const saved = await statement(db, `UPDATE affiliate_identity_checks SET provider_session_id = ?
+        WHERE affiliate_id = ? AND provider_session_id IS ? AND verified_at IS NULL`, created.id, account.id, sessionId).run();
+      return redirect(saved.meta.changes ? created.url : identityPath);
+    }
+  } catch {
+    return identityUnavailable();
+  }
+  if (decision.status === 'in progress' && action === 'continue') return redirect(decision.url);
+  if (decision.status === 'verified') {
+    const [recorded] = await db.batch([
+      statement(db, `UPDATE affiliate_identity_checks SET verified_at = ?
+        WHERE affiliate_id = ? AND provider_session_id = ? AND verified_at IS NULL
+        AND EXISTS (SELECT 1 FROM affiliates WHERE id = ? AND access_hash = ? AND active = 0)`, now, account.id, sessionId, account.id, await hash(token)),
+      statement(db, `UPDATE affiliates SET active = 1, name = ? WHERE id = ? AND active = 0
+        AND EXISTS (SELECT 1 FROM affiliate_identity_checks WHERE affiliate_id = ? AND provider_session_id = ? AND verified_at IS NOT NULL)`, decision.name, account.id, account.id, sessionId),
+    ]);
+    return recorded.meta.changes ? affiliateActivated('Identitas terverifikasi', account.code, token) : redirect(affiliateRoot);
+  }
+  const message = decision.status === 'expired' ? 'Sesi verifikasi berakhir. Pilih Lanjutkan verifikasi untuk mulai lagi.'
+    : decision.status === 'in progress' ? 'Verifikasi masih berlangsung. Periksa hasilnya setelah Anda selesai.'
+      : 'Identitas belum dapat disetujui. Periksa instruksi dari Didit atau hubungi tim DagangOS untuk bantuan.';
+  return identityPage(true, message);
 }
 
 function productDestination(destination, origin) {
@@ -1244,10 +1335,11 @@ async function affiliateRequest(request, env, url, path, admin) {
   if ([`${affiliateRoot}/dashboard`, `${affiliateRoot}/export/aktivitas`, `${affiliateRoot}/export/pembayaran`].includes(path)) return affiliateDashboardAction(db, request, env, url, path);
   if (path.startsWith(`${affiliateRoot}/pembayaran/`)) return affiliatePayoutReceipt(db, request, path.slice(`${affiliateRoot}/pembayaran/`.length));
   if (path === `${affiliateRoot}/register`) return registerAffiliate(db, request, env, url);
+  if (path === identityPath) return affiliateIdentity(db, request, env, url);
   if (path === `${affiliateRoot}/kode`) return changeAffiliateCode(db, request, url);
   if (path === `${affiliateRoot}/recover`) return recoverAffiliate(db, request, env, url);
   if (path === `${affiliateRoot}/recover/verify` || path.startsWith(`${affiliateRoot}/recover/verify/`)) return verifyAffiliateRecovery(db, request, url, path.slice(`${affiliateRoot}/recover/verify/`.length));
-  if (path === `${affiliateRoot}/verify` || path.startsWith(`${affiliateRoot}/verify/`)) return verifyAffiliate(db, request, url, path.slice(`${affiliateRoot}/verify/`.length));
+  if (path === `${affiliateRoot}/verify` || path.startsWith(`${affiliateRoot}/verify/`)) return verifyAffiliate(db, request, env, url, path.slice(`${affiliateRoot}/verify/`.length));
   if (path === `${affiliateRoot}/bank`) return requestBankChange(db, request, env, url);
   if (path === `${affiliateRoot}/bank/verify` || path.startsWith(`${affiliateRoot}/bank/verify/`)) return verifyBankChange(db, request, url, path.slice(`${affiliateRoot}/bank/verify/`.length));
   if (path === `${affiliateRoot}/login` || path === `${affiliateRoot}/logout`) {

@@ -13,16 +13,16 @@ const storeId = '22222222-2222-4222-8222-222222222222';
 const signingKey = 'fixture-signing-key';
 const paymentUrl = 'https://checkout.xendit.co/web/affiliate-test-only';
 const headers = { headers: { 'Content-Type': 'application/json' } };
-const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql']
+const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql', '0019_affiliate_identity_checks.sql']
   .map(file => readFile(`migrations/${file}`, 'utf8')));
 
-async function setup(t, scope, conversionDays = null) {
+async function setup(t, scope, conversionDays = null, bindings = {}) {
   const mock = createFetchMock();
   mock.disableNetConnect();
   const stateRoot = resolve('.wrangler');
   await mkdir(stateRoot, { recursive: true });
   const state = await mkdtemp(join(stateRoot, 'affiliate-test-'));
-  const filenames = ['src/subscription-checkout.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/subscription-products.js',
+  const filenames = ['src/subscription-checkout.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
     'src/affiliate-payout-review.js', 'src/affiliate-payout-execute.js', 'src/affiliate-payout-provider.js', 'src/affiliate-payout-scheduler.js', 'src/affiliate-payout-preflight.js', 'src/affiliate-terms.js'];
   const worker = new Miniflare({
     modules: [
@@ -49,6 +49,7 @@ async function setup(t, scope, conversionDays = null) {
       AFFILIATE_XENDIT_KEY: 'affiliate-fixture',
       AFFILIATE_PAYOUT_REVIEW: 'on', AFFILIATE_PAYOUTS: 'on',
       XENDIT_WEBHOOK_TOKEN: 'webhook-fixture', GERAINA_BACKEND_ORIGIN: 'geraina.test', BACKEND_ORIGIN: 'dapuros.test',
+      ...bindings,
     },
     fetchMock: mock,
   });
@@ -474,6 +475,93 @@ test('email verification creates an affiliate once and can recover dashboard acc
   assert.match(await recovered.text(), new RegExp(code));
   assert.match(await (await fetch('/affiliate-program', { headers: { Cookie: oldCookie } })).text(), /Kode akses dasbor/);
   assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM affiliates').first('count'), 2);
+  mock.assertNoPendingInterceptors();
+});
+
+test('hosted identity approval is required before a new affiliate can use referrals', async t => {
+  const workflowId = '11111111-2222-4333-8444-555555555555';
+  const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const { fetch, db, mock, accessCode } = await setup(t, 'merchant_product', 90, {
+    AFFILIATE_IDENTITY_REQUIRED: 'on', DIDIT_AFFILIATE_WORKFLOW_ID: workflowId, DIDIT_AFFILIATE_API_KEY: 'identity-fixture',
+  });
+  const messages = [];
+  mock.get('https://api.resend.com').intercept({ path: '/emails', method: 'POST' }).reply(options => {
+    messages.push(new Response(options.body).json());
+    return { statusCode: 200, data: { id: 'mail-fixture' }, responseOptions: headers };
+  });
+  const legacyLogin = await fetch('/affiliate-program/login', {
+    method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ access: accessCode }).toString(),
+  });
+  assert.equal(legacyLogin.status, 303);
+  const signUp = await fetch('/affiliate-program/register', {
+    method: 'POST', headers: { Origin: origin, 'CF-Connecting-IP': '192.0.2.20' },
+    body: new URLSearchParams({ name: 'Application Test', email: 'kyc@example.test', agreement: 'yes', agreement_version: '2026-11-17-v1' }).toString(),
+  });
+  assert.equal(signUp.status, 200, `${await signUp.clone().text()} mocked messages=${messages.length}`);
+  const token = new URL((await messages[0]).text.match(/https:\/\/\S+/)[0]).pathname.split('/').pop();
+  const emailVerified = await fetch('/affiliate-program/verify', {
+    method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ token }).toString(),
+  });
+  const identityPath = '/affiliate-program/identitas';
+  assert.equal(emailVerified.status, 303);
+  assert.equal(emailVerified.headers.get('Location'), identityPath);
+  const cookie = emailVerified.headers.get('Set-Cookie').split(';')[0];
+  const account = await db.prepare('SELECT id, code, active FROM affiliates WHERE name=?').bind('Application Test').first();
+  assert.equal(account.active, 0);
+  const lookup = () => fetch('/api/affiliate/signup?product=geraina', { headers: { 'X-Affiliate-Code': account.code } });
+  const referralLink = `/affiliate-program/${account.code}/geraina`;
+  assert.equal((await (await lookup()).json()).code, null);
+  assert.equal((await fetch(referralLink, { method: 'HEAD' })).status, 404);
+  assert.equal((await fetch('/affiliate-program', { headers: { Cookie: cookie } })).headers.get('Location'), identityPath);
+  assert.equal((await fetch(identityPath)).status, 303);
+  const identity = (action, site = origin) => fetch(identityPath, {
+    method: 'POST', headers: { Origin: site, Cookie: cookie }, body: new URLSearchParams({ action }).toString(),
+  });
+  assert.equal((await identity('continue', 'https://other.test')).status, 403);
+  assert.match(await (await fetch(identityPath + '?status=Approved', { headers: { Cookie: cookie } })).text(), /Mulai verifikasi identitas/);
+
+  const didit = mock.get('https://verification.didit.me');
+  const hosted = 'https://verify.didit.me/id/session/fixtureToken';
+  const session = { session_id: sessionId, vendor_data: account.id, workflow_id: workflowId };
+  const identityRequests = [];
+  didit.intercept({ path: '/v3/session/', method: 'POST' }).reply(options => {
+    identityRequests.push(new Response(options.body).json());
+    return { statusCode: 201, data: { ...session, url: hosted }, responseOptions: headers };
+  });
+  const started = await identity('continue');
+  assert.equal(started.headers.get('Location'), hosted, `status=${started.status}, provider requests=${identityRequests.length}`);
+  assert.deepEqual(await identityRequests[0], {
+    workflow_id: workflowId, vendor_data: account.id, callback: origin + identityPath, callback_method: 'initiator', language: 'id',
+  });
+  const decision = response => didit.intercept({ path: `/v3/session/${sessionId}/decision/`, method: 'GET' })
+    .reply(200, { ...session, session_kind: 'user', environment: 'live', ...response }, headers);
+  decision({ status: 'In Progress', session_url: hosted });
+  assert.equal((await identity('continue')).headers.get('Location'), hosted);
+  decision({ status: 'In Review' });
+  assert.match(await (await identity('check')).text(), /Identitas belum dapat disetujui/);
+  const approvedDecision = {
+    status: 'Approved', id_verifications: [{ status: 'Approved', full_name: 'Verified Test', document_number: 'fixture-id-should-not-persist' }],
+    face_matches: [{ status: 'Approved' }], liveness_checks: [{ status: 'Approved' }],
+  };
+  decision({ ...approvedDecision, vendor_data: 'different-application' });
+  assert.equal((await identity('check')).status, 503);
+  decision({ ...approvedDecision, environment: 'sandbox' });
+  assert.equal((await identity('check')).status, 503);
+  decision({ ...approvedDecision, liveness_checks: [] });
+  assert.match(await (await identity('check')).text(), /Identitas belum dapat disetujui/);
+  assert.equal((await (await lookup()).json()).code, null);
+  decision(approvedDecision);
+  const activated = await identity('check');
+  assert.equal(activated.status, 200);
+  assert.match(await activated.text(), /Identitas terverifikasi/);
+  assert.equal((await (await lookup()).json()).code, account.code);
+  assert.equal((await fetch(referralLink, { method: 'HEAD' })).status, 303);
+  assert.deepEqual(await db.prepare('SELECT active, name FROM affiliates WHERE id=?').bind(account.id).first(), { active: 1, name: 'Verified Test' });
+  const stored = await db.prepare('SELECT * FROM affiliate_identity_checks WHERE affiliate_id=?').bind(account.id).first();
+  assert.deepEqual(Object.keys(stored).sort(), ['affiliate_id', 'provider_session_id', 'verified_at']);
+  assert.equal(stored.provider_session_id, sessionId);
+  assert.ok(stored.verified_at);
+  assert.match(await (await fetch('/affiliate-program', { headers: { Cookie: cookie } })).text(), /Dasbor Afiliasi/);
   mock.assertNoPendingInterceptors();
 });
 
