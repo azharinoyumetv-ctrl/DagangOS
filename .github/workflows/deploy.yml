@@ -137,16 +137,34 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          for file in migrations/0012_affiliate_review_attestations.sql migrations/0013_affiliate_disputes.sql migrations/0015_affiliate_agreements.sql migrations/0016_affiliate_email_signals.sql migrations/0017_affiliate_payout_preflight.sql migrations/0018_subscription_payment_sessions.sql; do
+          for file in migrations/0012_affiliate_review_attestations.sql migrations/0013_affiliate_disputes.sql migrations/0015_affiliate_agreements.sql migrations/0016_affiliate_email_signals.sql migrations/0017_affiliate_payout_preflight.sql migrations/0018_subscription_payment_sessions.sql migrations/0019_affiliate_identity_checks.sql migrations/0020_affiliate_identity_quota.sql; do
             npx wrangler d1 execute dagangos-affiliate-production --remote --yes --file "$file"
           done
+
+      - name: Prepare Live affiliate verification
+        id: affiliate-identity
+        if: ${{ vars.AFFILIATE_IDENTITY_REQUIRED == 'on' }}
+        env:
+          AFFILIATE_D1_MIGRATIONS: ${{ vars.AFFILIATE_D1_MIGRATIONS }}
+          DIDIT_AFFILIATE_WORKFLOW_ID: ${{ vars.DIDIT_AFFILIATE_WORKFLOW_ID }}
+          DIDIT_AFFILIATE_API_KEY: ${{ secrets.DIDIT_AFFILIATE_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ "$AFFILIATE_D1_MIGRATIONS" != on || -z "$DIDIT_AFFILIATE_API_KEY" ||
+                ! "$DIDIT_AFFILIATE_WORKFLOW_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "Live affiliate verification requires applied migrations, a Didit key, and a workflow ID."
+            exit 1
+          fi
+          printf '%s' "$DIDIT_AFFILIATE_API_KEY" | npx wrangler secret put DIDIT_AFFILIATE_API_KEY
+          echo "command=deploy --var AFFILIATE_IDENTITY_REQUIRED:on --var DIDIT_AFFILIATE_ENVIRONMENT:live --var DIDIT_AFFILIATE_WORKFLOW_ID:$DIDIT_AFFILIATE_WORKFLOW_ID" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          command: ${{ steps.affiliate-identity.outputs.command || 'deploy' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
