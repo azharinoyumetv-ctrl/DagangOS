@@ -538,7 +538,12 @@ test('hosted identity approval is required before a new affiliate can use referr
   decision({ status: 'In Progress', session_url: hosted });
   assert.equal((await identity('continue')).headers.get('Location'), hosted);
   decision({ status: 'In Review' });
-  assert.match(await (await identity('check')).text(), /Identitas belum dapat disetujui/);
+  const reviewing = await (await identity('check')).text();
+  assert.match(reviewing, /Verifikasi Anda sedang ditinjau/);
+  assert.doesNotMatch(reviewing, /Lanjutkan verifikasi/);
+  decision({ status: 'Declined' });
+  assert.match(await (await identity('check')).text(), /Verifikasi identitas Anda ditolak/);
+  assert.equal((await (await lookup()).json()).code, null);
   const approvedDecision = {
     status: 'Approved', id_verifications: [{ status: 'Approved', full_name: 'Verified Test', document_number: 'fixture-id-should-not-persist' }],
     face_matches: [{ status: 'Approved' }], liveness_checks: [{ status: 'Approved' }],
@@ -548,7 +553,10 @@ test('hosted identity approval is required before a new affiliate can use referr
   decision({ ...approvedDecision, environment: 'sandbox' });
   assert.equal((await identity('check')).status, 503);
   decision({ ...approvedDecision, liveness_checks: [] });
-  assert.match(await (await identity('check')).text(), /Identitas belum dapat disetujui/);
+  assert.match(await (await identity('check')).text(), /belum dapat mengonfirmasi semua pemeriksaan/);
+  assert.equal((await (await lookup()).json()).code, null);
+  decision({ ...approvedDecision, liveness_checks: [{ status: 'In Review' }] });
+  assert.match(await (await identity('check')).text(), /belum dapat mengonfirmasi semua pemeriksaan/);
   assert.equal((await (await lookup()).json()).code, null);
   decision(approvedDecision);
   const activated = await identity('check');

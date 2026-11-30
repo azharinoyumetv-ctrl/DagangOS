@@ -41,6 +41,8 @@ export async function createIdentitySession(env, affiliateId, callback) {
   const data = await requestIdentity(env.DIDIT_AFFILIATE_API_KEY, diditApi, {
     workflow_id: env.DIDIT_AFFILIATE_WORKFLOW_ID, vendor_data: affiliateId,
     callback, callback_method: 'initiator', language: 'id',
+    // Didit rejects sandbox scenarios on live applications.
+    ...(env.DIDIT_AFFILIATE_ENVIRONMENT === 'sandbox' ? { sandbox_scenario: 'approve' } : {}),
   });
   assertSession(data, env, affiliateId);
   return { id: data.session_id, url: hostedUrl(data.url) };
@@ -61,11 +63,13 @@ export async function readIdentitySession(env, affiliateId, sessionId) {
     const document = Array.isArray(data.id_verifications) && data.id_verifications.find(result => approved(result?.status));
     const name = typeof document?.full_name === 'string' ? document.full_name.trim() : '';
     return verified && name && name.length <= 100 && !/[\x00-\x1f\x7f]/.test(name)
-      ? { status: 'verified', name } : { status: 'review' };
+      ? { status: 'verified', name } : { status: 'unconfirmed' };
   }
   if (['not started', 'in progress', 'resubmitted', 'awaiting user'].includes(status)) {
     return { status: 'in progress', url: hostedUrl(data.session_url) };
   }
   if (['expired', 'abandoned', 'kyc expired'].includes(status)) return { status: 'expired' };
-  return { status: 'review' };
+  if (status === 'in review') return { status: 'review' };
+  if (status === 'declined') return { status: 'declined' };
+  return { status: 'unconfirmed' };
 }

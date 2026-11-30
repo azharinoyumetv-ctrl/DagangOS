@@ -1049,12 +1049,22 @@ async function pendingIdentityAccount(db, token) {
     WHERE a.access_hash = ? AND a.active = 0 AND checks.verified_at IS NULL`, await hash(token)).first();
 }
 
-function identityPage(hasSession, message = '') {
+const identityMessages = {
+  'in progress': 'Verifikasi masih berlangsung. Periksa hasilnya setelah Anda selesai.',
+  expired: 'Sesi verifikasi berakhir. Mulai sesi verifikasi baru.',
+  review: 'Verifikasi Anda sedang ditinjau. Periksa kembali hasilnya nanti.',
+  declined: 'Verifikasi identitas Anda ditolak. <a href="/kontak">Hubungi tim DagangOS</a> untuk bantuan.',
+  unconfirmed: 'DagangOS belum dapat mengonfirmasi semua pemeriksaan identitas. <a href="/kontak">Hubungi tim DagangOS</a> jika status ini berlanjut.',
+};
+
+function identityPage(hasSession, status = '') {
+  const message = identityMessages[status];
+  const canContinue = !status || status === 'in progress' || status === 'expired';
   return page('Verifikasi identitas afiliasi', `<p>Email Anda telah terverifikasi. Selesaikan pemeriksaan identitas untuk membuka dasbor dan mengaktifkan kode afiliasi.</p>
     <p>Anda akan diarahkan ke Didit untuk verifikasi dokumen identitas dan swafoto. DagangOS menyimpan nama terverifikasi, referensi, dan status pemeriksaan. Baca <a href="https://didit.me/terms/identity-verification/">ketentuan verifikasi Didit</a>.</p>
     ${message ? `<p role="status">${message}</p>` : ''}
     <form method="post" action="${identityPath}">
-      <button type="submit" name="action" value="continue">${hasSession ? 'Lanjutkan verifikasi' : 'Mulai verifikasi identitas'}</button>
+      ${canContinue ? `<button type="submit" name="action" value="continue">${hasSession && status !== 'expired' ? 'Lanjutkan verifikasi' : 'Mulai verifikasi identitas'}</button>` : ''}
       ${hasSession ? '<button type="submit" name="action" value="check">Periksa hasil</button>' : ''}
     </form>`);
 }
@@ -1100,10 +1110,7 @@ async function affiliateIdentity(db, request, env, url) {
     ]);
     return recorded.meta.changes ? affiliateActivated('Identitas terverifikasi', account.code, token) : redirect(affiliateRoot);
   }
-  const message = decision.status === 'expired' ? 'Sesi verifikasi berakhir. Pilih Lanjutkan verifikasi untuk mulai lagi.'
-    : decision.status === 'in progress' ? 'Verifikasi masih berlangsung. Periksa hasilnya setelah Anda selesai.'
-      : 'Identitas belum dapat disetujui. Periksa instruksi dari Didit atau hubungi tim DagangOS untuk bantuan.';
-  return identityPage(true, message);
+  return identityPage(true, decision.status);
 }
 
 function productDestination(destination, origin) {
