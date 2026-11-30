@@ -200,3 +200,18 @@ test('catalog shows three available products, separates upcoming products and ho
   assert.match(html, /href="\/dapuros\/android"/)
   assert.doesNotMatch(html.match(/<footer[\s\S]+<\/footer>/)?.[0] || '', /href="[^"]+\/android"/)
 })
+
+
+test('DagangOS Web workflow shows the public catalog and contact examples', async () => {
+  for (const [step, asset, destination] of [
+    [2, 'solusi-katalog', 'catalog'],
+    [3, 'solusi-kontak', 'contact'],
+  ]) {
+    const response = await get(`/solusi?bidang=website&langkah=${step}`)
+    assert.equal(response.status, 200)
+    const body = await response.text()
+    assert.ok(body.includes(`src="/product-media/dagangos-web/${asset}.webp"`))
+    assert.ok(body.includes(`srcset="/product-media/dagangos-web/${asset}-ponsel.webp"`))
+    assert.ok(body.includes(`href="https://wmp.dagangos.com/id/${destination}"`))
+  }
+})
