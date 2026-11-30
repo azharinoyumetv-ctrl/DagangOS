@@ -202,16 +202,19 @@ test('catalog shows three available products, separates upcoming products and ho
 })
 
 
-test('DagangOS Web workflow shows the public catalog and contact examples', async () => {
+test('DagangOS Web workflow shows the public catalog and demo dashboard', async () => {
   for (const [step, asset, destination] of [
-    [2, 'solusi-katalog', 'catalog'],
-    [3, 'solusi-kontak', 'contact'],
+    [2, 'solusi-katalog', 'https://wmp.dagangos.com/id/catalog'],
+    [3, 'solusi-dasbor', 'https://demo.dagangos.com/id/demo?package=business_website'],
   ]) {
     const response = await get(`/solusi?bidang=website&langkah=${step}`)
     assert.equal(response.status, 200)
     const body = await response.text()
     assert.ok(body.includes(`src="/product-media/dagangos-web/${asset}.webp"`))
     assert.ok(body.includes(`srcset="/product-media/dagangos-web/${asset}-ponsel.webp"`))
-    assert.ok(body.includes(`href="https://wmp.dagangos.com/id/${destination}"`))
+    assert.ok(body.includes(`href="${destination}"`))
+    assert.match(body, /Kenalkan bisnis<\/b><small>Siapkan profil usaha/)
+    assert.match(body, /Tampilkan layanan<\/b><small>Kelompokkan produk/)
+    assert.match(body, /Kelola website<\/b><small>Kelola halaman/)
   }
 })

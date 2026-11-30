@@ -92,7 +92,7 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .steps b { font: 700 clamp(19px,2.3vw,35px)/1.18 var(--display); letter-spacing: -.04em }
 .step-number { font: 650 14px var(--body) }
 .steps small { grid-column: 2; font-size: 15px; color: var(--muted) }
-.work-visual { position: relative; aspect-ratio: 1.62; border-radius: 14px; background: #e5ddd0; overflow: hidden }
+.work-visual { position: relative; width: 100%; min-width: 0; aspect-ratio: 1.62; align-self: start; border-radius: 14px; background: #e5ddd0; overflow: hidden }
 .work-visual > img { width: 100%; height: 100%; object-fit: cover }
 .work-visual[data-room] { container-type: size }
 .work-visual.software { background: #e1e7df; padding: 3.5% }
@@ -105,6 +105,8 @@ a:hover .arrow { transform: translate(2px,-2px) }
   background: #dfe8ee;
 }
 .web-example picture { display: block; min-width: 0 }
+.web-example:has(figcaption) { align-content: center; gap: 8px }
+.web-example figcaption { color: var(--muted); font-size: 14px }
 .web-example img {
   width: 100%;
   height: auto;
@@ -212,7 +214,7 @@ a:hover .arrow { transform: translate(2px,-2px) }
 
 /* DagangOS headquarters and the three rooms in its guided tour. */
 .pavilion { background: radial-gradient(ellipse at 63% 36%,#172438,#0b162a 56%,#081222); color: #fcf6e9; overflow: hidden }
-.pavilion-inner { position: relative; margin: auto; max-width: 1860px; aspect-ratio: 1536/555; display: grid; align-items: center }
+.pavilion-inner { position: relative; margin: auto; max-width: 1860px; min-height: 300px; aspect-ratio: 1536/555; display: grid; align-items: center }
 .pavilion-copy { width: 36%; padding-left: var(--gutter); position: relative; z-index: 1; pointer-events: none }
 .pavilion-copy h1 { font-size: clamp(36px,4.35vw,80px); letter-spacing: -.052em; line-height: .99; max-width: 13.4ch }
 .pavilion-copy p { color: #e9eaf0; font-size: clamp(15px,1.42vw,25px); line-height: 1.32; margin: 1.45vw 0 2.1vw; max-width: 32ch }
@@ -243,6 +245,10 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .catalog .exhibit p, .catalog .upcoming { font-size: clamp(16px,1.55vw,26px) }
 .catalog .lede { font-size: clamp(22px,2.5vw,42px); line-height: 1.2; margin-top: 4px }
 .catalog .text-link { font-size: clamp(16px,1.42vw,25px) }
+.catalog-upcoming { max-width: 1440px; margin: 32px auto 0; padding-top: 24px; border-top: 1px solid var(--line) }
+.catalog-upcoming h2 { font-size: clamp(24px,2.4vw,36px) }
+.catalog-upcoming ul { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px,100%),1fr)); gap: 16px 24px }
+.catalog-upcoming p { margin-top: 5px }
 .workflow { max-width: 1660px; padding-top: clamp(25px,2.8vw,52px); }
 .work-spread { grid-template-columns: minmax(0, .65fr) minmax(0,1.48fr); gap: 1.3vw; align-items: stretch }
 .work-controls { display: flex; flex-direction: column; justify-content: space-around; align-items: start; padding: 1.6vw 1.8vw 1.6vw 0 }
@@ -273,11 +279,13 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .resource-spread, .contact-cover { max-width: none; padding: 0; display: grid; grid-template-columns: 1.1fr .9fr; gap: 0; align-items: stretch; background: #f7f1e6 }
 .resource-spread>div, .contact-cover>div { padding: clamp(36px,5vw,85px) var(--gutter); align-self: center }
 .resource-spread>img, .contact-cover>img { width: 100%; height: 100%; min-height: 440px; max-height: 830px; object-fit: cover; border-radius: 0 }
-.resource-list a { justify-content: start; padding: 16px 0; font-size: clamp(17px,1.7vw,26px) }
+.resource-list section + section { margin-top: 24px }
+.resource-list h2 { font-size: clamp(22px,2.05vw,30px); margin-bottom: 6px }
+.resource-list a { justify-content: start; padding: 9px 0; font-size: clamp(16px,1.4vw,21px); overflow-wrap: anywhere }
 .resource-list .arrow { margin-left: auto }
 .resource-list a::before { --glyph: var(--store-icon); color: var(--green); margin-right: 6px }
-.resource-list a:nth-child(2)::before { --glyph: var(--dining-icon) }
-.resource-list a:nth-child(n+3)::before { --glyph: var(--screen-icon) }
+.resource-list a[href^='/dapuros']::before { --glyph: var(--dining-icon) }
+.resource-list a[href^='https://wmp.dagangos.com']::before { --glyph: var(--screen-icon) }
 .contact-cover { grid-template-columns: 1fr 1.12fr }
 .contact-cover>img { min-height: 360px; max-height: min(55vw,800px); object-position: center; mask-image: linear-gradient(90deg,transparent,#000 13%) }
 .contact-rail { display: grid; margin-top: 40px }
@@ -293,13 +301,14 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .contents { display: flex; flex-direction: column; align-self: start }
 .contents a,.contents strong { padding: 12px 10px; border-bottom: 1px solid var(--line); line-height: 1.35 }
 .contents strong { background: #ebe5d9; border: 0; border-radius: 8px }
-.info-title { background: #102139; color: #fff9ea; overflow: hidden; border-radius: 12px; margin: 0 0 18px; padding-left: 5% }
+.info-title { background: #102139; color: #fff9ea; overflow: hidden; border-radius: 12px; margin: 0 0 18px; padding: 14px 5% }
+.info-title>div { min-width: 0; overflow-wrap: anywhere }
 .info-title h1 { font-size: clamp(32px,4.6vw,75px); max-width: 13ch }
 .info-title img { width: min(34%,210px); height: auto; aspect-ratio: 1; object-fit: contain; mask-image: linear-gradient(90deg,transparent,#000 19%) }
 .policy-sections { margin: 0; max-width: none }
 .policy-sections details { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px }
 .policy-sections summary { padding: 12px 20px; font-weight: 700; cursor:pointer; list-style:none; display: flex; justify-content: space-between; align-items: baseline; gap: 10px }
-.policy-sections summary::after { content:'â€º' }
+.policy-sections summary::after { content:'›' }
 .policy-sections details[open] summary::after { transform: rotate(90deg) }
 .policy-sections details>div { padding: 0 20px 18px }
 .policy-intro { margin-top: 25px }
@@ -326,7 +335,7 @@ a:hover .arrow { transform: translate(2px,-2px) }
   .room-choices .choice-name { font-size:14px; padding:8px }
   .room-choices .choice-name small { font-size:11px }
 
-  .pavilion-inner { aspect-ratio:auto; display:flex; flex-direction:column; align-items: stretch }
+  .pavilion-inner { min-height:0; aspect-ratio:auto; display:flex; flex-direction:column; align-items: stretch }
   .pavilion-copy { width:100%; padding: 34px var(--gutter) 0 }
   .pavilion-copy h1 { max-width: 15ch; font-size: clamp(42px,9.7vw,62px) }
   .pavilion-copy p { margin: 14px 0 18px }
@@ -355,6 +364,10 @@ a:hover .arrow { transform: translate(2px,-2px) }
   .contents>* { flex:none; max-width:180px; font-size:12px }
   .legal-reader { gap: 0 }
   .contact-cover>div,.resource-spread>div { padding: 32px var(--gutter) 22px }
+}
+
+@media (max-width:420px) {
+  .info-title img { display: none }
 }
 
 .renkai-feature {
