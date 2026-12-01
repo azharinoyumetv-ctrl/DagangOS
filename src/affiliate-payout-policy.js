@@ -2,6 +2,12 @@
 // atomically reserve approved payouts before executing a bank transfer.
 const DAY = 86400000;
 const WIB = 7 * 60 * 60 * 1000;
+// A paid subscription may start after payment; neither clock can be skipped.
+export function commissionEligibleAt({ paidAt, accessStartedAt }) {
+  const paid = Date.parse(paidAt), access = Date.parse(accessStartedAt);
+  if (!Number.isFinite(paid) || !Number.isFinite(access) || access < paid) return null;
+  return Math.max(paid + 45 * DAY, access + 45 * DAY);
+}
 function money(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid IDR amount');
   return value;

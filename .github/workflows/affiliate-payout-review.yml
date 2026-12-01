@@ -6,7 +6,7 @@ on:
         description: Review payouts or provider disputes
         required: true
         type: choice
-        options: [list, approve, cancel, disputes, release_dispute, reverse_dispute]
+        options: [list, approve, cancel, check_inbox, disputes, release_dispute, reverse_dispute, refunds, open_refund, reject_refund, confirm_refund]
       payout_id:
         description: Payout ID (required for approve or cancel)
         required: false
@@ -21,12 +21,25 @@ on:
         required: true
         default: false
         type: boolean
+      refund_inbox_verified:
+        description: I checked the customer refund inbox and recorded all pending requests
+        required: true
+        default: false
+        type: boolean
       dispute_id:
         description: Dispute ID for a lost dispute review
         required: false
         type: string
       dispute_reason:
         description: Reason for the dispute decision (10–500 characters)
+        required: false
+        type: string
+      order_id:
+        description: Customer order ID for refund review
+        required: false
+        type: string
+      refund_received_at:
+        description: Time request arrived, ISO 8601 with timezone (for example 2026-12-01T09:00:00+07:00)
         required: false
         type: string
 permissions:
@@ -46,6 +59,9 @@ jobs:
           PAYOUT_ID: ${{ inputs.payout_id }}
           IDENTITY_VERIFIED: ${{ inputs.identity_verified }}
           BANK_OWNERSHIP_VERIFIED: ${{ inputs.bank_ownership_verified }}
+          REFUND_INBOX_VERIFIED: ${{ inputs.refund_inbox_verified }}
           DISPUTE_ID: ${{ inputs.dispute_id }}
           DISPUTE_REASON: ${{ inputs.dispute_reason }}
+          REFUND_ORDER_ID: ${{ inputs.order_id }}
+          REFUND_RECEIVED_AT: ${{ inputs.refund_received_at }}
         run: node scripts/affiliate-payout-review.mjs

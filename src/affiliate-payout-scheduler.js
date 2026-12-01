@@ -1,6 +1,7 @@
 import { prepareAffiliatePayouts } from './affiliate-payout-review.js';
 import { executeApprovedPayout, reconcilePayout } from './affiliate-payout-execute.js';
 import { verifyPayoutFresh } from './affiliate-payout-preflight.js';
+import { fridayPayoutWindow } from './affiliate-payout-schedule.js';
 
 // Separate gates allow review to be prepared without authorizing live sends.
 export async function runAffiliatePayoutBatch(env, now = Date.now()) {
@@ -8,8 +9,7 @@ export async function runAffiliatePayoutBatch(env, now = Date.now()) {
   const db = env.AFFILIATE_DB;
   const result = { prepared: await prepareAffiliatePayouts(db, now, 2), executed: 0, failed: 0 };
   if (env.AFFILIATE_PAYOUTS !== 'on' || !env.AFFILIATE_XENDIT_KEY) return result;
-  const policy = await db.prepare('SELECT payout_day FROM affiliate_payout_policy WHERE id = 1').first();
-  if (policy && new Date(now + 7 * 3600000).getUTCDate() === policy.payout_day) {
+  if (fridayPayoutWindow(now)) {
     // Keep fresh checks and sends within the invocation's provider-request budget.
     const approved = await db.prepare("SELECT id FROM affiliate_payouts WHERE status = 'approved' ORDER BY reconciled_at, created_at LIMIT 1").all();
     for (const row of approved.results) {

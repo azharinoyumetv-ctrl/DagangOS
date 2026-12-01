@@ -2,7 +2,7 @@ import { equalToken, findCheckoutPayment, subscriptionReference, verifiedInvoice
 import { subscriptionBackendHost } from './subscription-products.js';
 import { reviewAffiliatePayout, availableSql, cutoff } from './affiliate-payout-review.js';
 import { decryptDestination } from './affiliate-payout-execute.js';
-import { AFFILIATE_AGREEMENT_VERSION, AFFILIATE_AGREEMENT_PATH, AFFILIATE_AGREEMENT_BODY } from './affiliate-terms.js';
+import { AFFILIATE_AGREEMENT_VERSION, AFFILIATE_AGREEMENT_PATH, AFFILIATE_AGREEMENT_BODY, AFFILIATE_AGREEMENT_V1_BODY } from './affiliate-terms.js';
 import { createIdentitySession, identityConfigured, readIdentitySession } from './affiliate-identity.js';
 
 const day = 86400000;
@@ -150,8 +150,9 @@ export async function reserveAcquisition(db, acquisition) {
     tier, period, list_amount, monthly_amount, charged_amount, quote_expires, ownerEmailHash, ownerSignalHash, savedAffiliateId } = acquisition;
   const result = await statement(db, `
     INSERT INTO affiliate_acquisitions (order_id, scope_key, product_id, owner_id, store_id, affiliate_id, visit_id,
-      policy_version, tier, period, list_amount, monthly_amount, charged_amount, quote_expires, state)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved'
+      policy_version, tier, period, list_amount, monthly_amount, charged_amount, quote_expires, state, commission_version)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved',
+      CASE WHEN EXISTS (SELECT 1 FROM affiliate_agreement_acceptances WHERE affiliate_id=? AND version=?) THEN 'v2' ELSE 'v1' END
     WHERE COALESCE((
       SELECT attribution.affiliate_id FROM affiliate_attributions attribution JOIN affiliates affiliate ON affiliate.id = attribution.affiliate_id
       WHERE attribution.owner_id = ? AND attribution.product_id = ?
@@ -160,7 +161,7 @@ export async function reserveAcquisition(db, acquisition) {
     ), '') = ?
     ON CONFLICT DO NOTHING
   `, order_id, scope_key, product_id, owner_id, store_id, affiliate_id, visit_id,
-  policy_version, tier, period, list_amount, monthly_amount, charged_amount, quote_expires,
+  policy_version, tier, period, list_amount, monthly_amount, charged_amount, quote_expires, affiliate_id, '2026-12-01-v2',
   owner_id, product_id, Date.now(), ownerEmailHash, ownerSignalHash, savedAffiliateId).run();
   return result.meta.changes === 1;
 }
@@ -202,7 +203,7 @@ export async function observeAcquisition(db, acquisition, invoice, transaction =
     // The owner decided that a completed partial refund of an annual purchase
     // leaves its original first-month commission unchanged. Pending, full,
     // inconsistent, or monthly partial refunds remain held or reversed.
-    const completedAnnualPartial = acquisition.period === 'yearly' && transaction?.refund_status === 'PARTIAL'
+    const completedAnnualPartial = acquisition.commission_version !== 'v2' && acquisition.period === 'yearly' && transaction?.refund_status === 'PARTIAL'
       && Number.isSafeInteger(transaction?.amount_refunded_successfully) && transaction.amount_refunded_successfully > 0
       && transaction.amount_refunded_successfully < acquisition.charged_amount;
     const cleanTransaction = (noRefund || completedAnnualPartial)
@@ -219,7 +220,7 @@ export async function observeAcquisition(db, acquisition, invoice, transaction =
       WHERE sale.order_id = ? AND sale.state = 'settled' AND sale.affiliate_id IS NOT NULL
         AND (attribution.owner_id IS NULL OR ? < attribution.expires_at)
       ON CONFLICT (order_id, kind) DO NOTHING
-    `, tenPercent(acquisition.monthly_amount), evidence, Date.now(), order, Date.parse(paidAt)));
+    `, tenPercent(acquisition.commission_version === 'v2' && acquisition.period === 'yearly' ? acquisition.charged_amount : acquisition.monthly_amount), evidence, Date.now(), order, Date.parse(paidAt)));
     await db.batch(records);
   } else if (status === 'failed') {
     await statement(db, "UPDATE affiliate_acquisitions SET state = 'failed' WHERE order_id = ? AND state = 'requested'", order).run();
@@ -273,7 +274,21 @@ export async function reconcileAffiliateBatch(env, now = Date.now(), limit = 5) 
   let failed = 0;
   for (const acquisition of candidates.results) {
     await statement(db, 'UPDATE affiliate_acquisitions SET reconciled_at = ? WHERE order_id = ?', now, acquisition.order_id).run();
-    try { await reconcileAcquisition(db, env, acquisition, true); }
+    try {
+      await reconcileAcquisition(db, env, acquisition, true);
+      if (!acquisition.paid_access_observed_at) {
+        const host = subscriptionBackendHost(env, acquisition.product_id);
+        const response = await fetch(`https://${host}/api/subscriptions/reconcile`, {
+          method:'POST', headers:{'Content-Type':'application/json','X-DagangOS-Module':acquisition.product_id},
+          body:JSON.stringify({orderId:acquisition.order_id}), signal:AbortSignal.timeout(20000), redirect:'manual',
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.status === 'paid' && result.activation === 'active') {
+          await statement(db,`UPDATE affiliate_acquisitions SET paid_access_observed_at=?
+            WHERE order_id=? AND paid_at IS NOT NULL AND paid_access_observed_at IS NULL`,new Date().toISOString(),acquisition.order_id).run();
+        }
+      }
+    }
     catch { failed++; }
   }
   return { checked: candidates.results.length, failed };
@@ -372,8 +387,9 @@ const payoutBankGroups = [
 const payoutBankLabels = new Map(payoutBankGroups.flatMap(([, banks]) => banks));
 const bankLabel = code => payoutBankLabels.get(code) || 'Bank';
 function activityStatus(sale, paidBy) {
+  if (sale.refund_open) return 'Ditahan untuk pemeriksaan refund';
   if (sale.state === 'paid') return 'Menunggu penyelesaian pembayaran';
-  if (sale.state === 'settled') return sale.entries ? (sale.paid_at && sale.paid_at <= paidBy ? 'Masa tunggu selesai' : 'Dalam masa tunggu') : 'Komisi belum tercatat';
+  if (sale.state === 'settled') return sale.entries ? (sale.paid_at && sale.paid_access_observed_at && sale.paid_at <= paidBy && sale.paid_access_observed_at <= paidBy ? 'Masa tunggu selesai' : 'Dalam masa tunggu') : 'Komisi belum tercatat';
   if (sale.state === 'failed') return 'Pembayaran tidak selesai';
   if (sale.state === 'reversed') return 'Dibatalkan / dikembalikan';
   return 'Menunggu pembayaran';
@@ -455,7 +471,8 @@ async function affiliateFinance(db, affiliateId, policy, options, createdAt, now
   const [balanceResult, totalsResult, payoutTotalsResult, payouts, sales, registrationsResult, saleCountResult, payoutCountResult, monthlyResult] = await db.batch([
     statement(db, `SELECT ${availableSql} AS amount FROM affiliates a WHERE a.id = ?`, paidBy, affiliateId),
     statement(db, `SELECT COALESCE(SUM(entry.amount),0) AS earned,
-      COALESCE(SUM(CASE WHEN sale.paid_at IS NULL OR sale.paid_at > ? THEN entry.amount ELSE 0 END),0) AS waiting
+      COALESCE(SUM(CASE WHEN sale.paid_at IS NULL OR MAX(sale.paid_at, COALESCE(sale.paid_access_observed_at,'9999')) > ?
+        OR EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') THEN entry.amount ELSE 0 END),0) AS waiting
       FROM affiliate_ledger entry JOIN affiliate_acquisitions sale ON sale.order_id = entry.order_id
       WHERE entry.affiliate_id = ?`, paidBy, affiliateId),
     statement(db, `SELECT
@@ -465,7 +482,8 @@ async function affiliateFinance(db, affiliateId, policy, options, createdAt, now
     statement(db, `SELECT id, status, amount, bank_code, last_four, created_at, submitted_at, completed_at
       FROM affiliate_payouts WHERE affiliate_id = ? AND (? = '' OR status = ?) ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`,
       affiliateId, options.payoutState, options.payoutState, dashboardPageSize, (options.payoutPage-1)*dashboardPageSize),
-    statement(db, `SELECT sale.order_id, sale.product_id, product.name, sale.state, sale.paid_at,
+    statement(db, `SELECT sale.order_id, sale.product_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at,
+      EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') AS refund_open,
       COALESCE(SUM(entry.amount),0) AS net_commission, COUNT(entry.order_id) AS entries
       FROM affiliate_acquisitions sale JOIN affiliate_products product ON product.id = sale.product_id
       LEFT JOIN affiliate_ledger entry ON entry.order_id = sale.order_id AND entry.affiliate_id = sale.affiliate_id
@@ -502,7 +520,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
   const referralPolicy = await db.prepare('SELECT scope, referral_days, conversion_days FROM affiliate_policy WHERE id = 1').first();
   const referralReady = env.AFFILIATE_CHECKOUT === 'on' && referralPolicy?.referral_days && referralPolicy?.conversion_days;
   const payoutText = payoutPolicy ? `Ketentuan pembayaran komisi: saldo minimum ${rupiah(payoutPolicy.minimum_idr)},
-    pembayaran bulanan setiap tanggal ${payoutPolicy.payout_day}, dan masa tunggu ${payoutPolicy.wait_days} hari sejak pembayaran pelanggan.
+    pembayaran setiap Jumat mulai pukul 09.00 WIB, setelah masa tunggu sekurangnya ${payoutPolicy.wait_days} hari dan validasi refund.
     ${env.AFFILIATE_PAYOUTS === 'on' ? 'Pembayaran diproses setelah peninjauan.' : 'Pembayaran komisi masih dalam persiapan dan belum berjalan otomatis.'}` : '';
   if (!account) {
     return page('Program Afiliasi DagangOS', `
@@ -539,7 +557,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
         <div class="affiliate-steps"><article><span>01</span><h3>Daftar dan verifikasi</h3><p>${identityRequired ? 'Isi nama dan email, konfirmasi tautan yang kami kirim, lalu selesaikan verifikasi identitas.' : 'Isi nama dan email, lalu buka tautan verifikasi untuk membuat akun afiliasi.'}</p></article><article><span>02</span><h3>Bagikan rekomendasi</h3><p>Gunakan kode afiliasi atau tautan khusus produk dari dasbor Anda.</p></article><article><span>03</span><h3>Pantau hasilnya</h3><p>Lihat kunjungan, pembelian tercatat, dan komisi di dasbor afiliasi.</p></article></div>
       </section>
       <section class="affiliate-section affiliate-details"><div><span class="affiliate-kicker">KETENTUAN PROGRAM</span><h2>Jelas sejak awal.</h2><p>${referralReady ? `Rujukan berlaku untuk pembelian pertama yang memenuhi syarat ${referralPolicy.scope === 'merchant_product' ? 'pada masing-masing produk' : 'di DagangOS'}.` : 'Rincian rujukan akan tersedia setelah program siap.'}</p></div>
-        <div class="affiliate-facts"><div><b>14 hari</b><span>Pelanggan dapat mencoba produk selama masa trial. Trial belum menghasilkan komisi.</span></div>${referralReady ? `<div><b>10% komisi</b><span>Komisi dihitung dari harga satu bulan paket untuk pembelian pertama yang memenuhi syarat, termasuk paket tahunan.</span></div><div><b>10% diskon</b><span>Pelanggan yang memenuhi syarat mendapat diskon untuk pembelian paket pertama.</span></div><div><b>${referralPolicy.referral_days} / ${referralPolicy.conversion_days} hari</b><span>Tautan berlaku ${referralPolicy.referral_days} hari sebelum pendaftaran; rujukan tersimpan berlaku ${referralPolicy.conversion_days} hari sejak pendaftaran untuk pembayaran pertama.</span></div>` : '<div><b>Rujukan</b><span>Ketentuan rujukan masih dalam persiapan.</span></div>'}<div><b>Pembayaran bulanan</b><span>${payoutText || 'Ketentuan pembayaran tersedia melalui tim DagangOS.'}</span></div></div>
+        <div class="affiliate-facts"><div><b>14 hari</b><span>Pelanggan dapat mencoba produk selama masa trial. Trial belum menghasilkan komisi.</span></div>${referralReady ? `<div><b>10% komisi</b><span>Komisi 10% dari harga standar satu bulan untuk paket bulanan, atau 10% dari harga tahunan yang dibayar setelah diskon.</span></div><div><b>10% diskon</b><span>Pelanggan yang memenuhi syarat mendapat diskon untuk pembelian paket pertama.</span></div><div><b>${referralPolicy.referral_days} / ${referralPolicy.conversion_days} hari</b><span>Tautan berlaku ${referralPolicy.referral_days} hari sebelum pendaftaran; rujukan tersimpan berlaku ${referralPolicy.conversion_days} hari sejak pendaftaran untuk pembayaran pertama.</span></div>` : '<div><b>Rujukan</b><span>Ketentuan rujukan masih dalam persiapan.</span></div>'}<div><b>Pembayaran Jumat</b><span>${payoutText || 'Ketentuan pembayaran tersedia melalui tim DagangOS.'}</span></div></div>
       </section>`, status, true);
   }
   const products = await activeProducts(db);
@@ -597,7 +615,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
       <div class="affiliate-side-help"><strong>Butuh bantuan?</strong><span>Tim DagangOS siap membantu.</span><a href="mailto:contact@dagangos.com">Hubungi kami ↗</a></div></aside>
     <div class="affiliate-workspace-content">
       <header class="affiliate-dash-header"><div><p class="affiliate-breadcrumb">DAGANGOS <span>/</span> AFILIASI</p><h1>Dasbor Afiliasi</h1><p>Selamat datang, ${escape(account.name)}.</p></div><form method="post" action="${affiliateRoot}/logout"><button type="submit" class="affiliate-logout">Keluar</button></form></header>
-      ${agreement ? '' : `<section class="affiliate-workspace-card"><h2>Ketentuan program afiliasi</h2><p>Baca dan setujui ketentuan agar pembayaran dapat ditinjau. Kode dan riwayat komisi Anda tetap tersimpan.</p><p><a href="${AFFILIATE_AGREEMENT_PATH}">Baca ketentuan program</a></p><form method="post" action="${affiliateRoot}/agreement/accept"><input type="hidden" name="version" value="${AFFILIATE_AGREEMENT_VERSION}"><button type="submit">Saya setuju dengan ketentuan</button></form></section>`}
+      ${agreement ? '' : `<section class="affiliate-workspace-card"><h2>Ketentuan program afiliasi</h2><p>Baca dan setujui ketentuan baru untuk komisi tahunan yang baru. Pesanan sebelumnya tetap mengikuti ketentuan saat pembelian; kode dan riwayat komisi Anda tetap tersimpan.</p><p><a href="${AFFILIATE_AGREEMENT_PATH}">Baca ketentuan program</a></p><form method="post" action="${affiliateRoot}/agreement/accept"><input type="hidden" name="version" value="${AFFILIATE_AGREEMENT_VERSION}"><button type="submit">Saya setuju dengan ketentuan</button></form></section>`}
       <div class="affiliate-code-strip"><div><span>KODE AFILIASI ANDA</span><strong>${escape(account.code)}</strong><small>Bagikan kode ini kepada calon pelanggan.</small></div><div class="affiliate-copy"><input id="affiliate-code" value="${escape(account.code)}" readonly aria-label="Kode afiliasi"><button type="button" data-copy-for="affiliate-code" hidden>Salin kode</button></div><span class="affiliate-copy-status" aria-live="polite"></span></div>
       <details class="affiliate-code-edit"><summary>Ubah kode afiliasi</summary><p>Pilih 8–24 huruf atau angka tanpa spasi. Huruf besar dan kecil dianggap sama. Kode yang sudah dipakai afiliasi lain dan nama merek resmi tidak tersedia. Kode serta tautan lama Anda tetap berlaku.</p><form method="post" action="${affiliateRoot}/kode"><label for="custom-code">Kode baru</label><input id="custom-code" name="code" minlength="8" maxlength="24" pattern="[A-Za-z0-9]{8,24}" autocapitalize="characters" autocomplete="off" required><button type="submit">Simpan kode</button></form></details>
     <section id="produk"><div class="affiliate-block-head"><div><h2>Produk dan tautan rujukan</h2><p>Bagikan tautan produk atau kode afiliasi Anda. Kunjungan hanya menghitung pembukaan tautan, bukan penggunaan kode secara langsung.</p></div></div><div class="products">${cards || '<p>Belum ada program produk yang aktif.</p>'}</div></section>
@@ -610,7 +628,7 @@ async function affiliateHome(db, request, env, status = 200, form = new URLSearc
         <div class="affiliate-kpi"><span>Sudah dibayar</span><strong>${rupiah(finance.paid)}</strong><small>Transfer berhasil</small></div>
       </div>${finance.adjustment ? `<p class="affiliate-finance-note">Saldo untuk peninjauan masih kurang ${rupiah(finance.adjustment)} untuk menutup pembayaran atau reservasi sebelumnya. Saldo akan diperbarui saat komisi memenuhi syarat atau ada penyesuaian.</p>` : ''}
       <div class="affiliate-payout-card"><div><span class="affiliate-kicker">PENARIKAN KOMISI</span><h3>Pembayaran otomatis ke rekening</h3>
-        <p>${env.AFFILIATE_PAYOUTS === 'on' && env.AFFILIATE_PAYOUT_REVIEW === 'on' && env.AFFILIATE_XENDIT_KEY ? `Tidak perlu meminta penarikan. Pembayaran yang memenuhi syarat diproses pada tanggal ${payoutPolicy.payout_day} setiap bulan (WIB), setelah peninjauan.` : 'Pembayaran otomatis masih dalam persiapan.'}</p>
+        <p>${env.AFFILIATE_PAYOUTS === 'on' && env.AFFILIATE_PAYOUT_REVIEW === 'on' && env.AFFILIATE_XENDIT_KEY ? `Tidak perlu meminta penarikan. Pembayaran yang memenuhi syarat diproses setiap Jumat mulai pukul 09.00 WIB, setelah peninjauan.` : 'Pembayaran otomatis masih dalam persiapan.'}</p>
         <p>${escape(payoutGuidance)}</p><p class="affiliate-finance-note">Minimum ${rupiah(payoutPolicy.minimum_idr)} setelah masa tunggu ${payoutPolicy.wait_days} hari. Peninjauan dan kondisi transfer dapat memengaruhi waktu pembayaran.</p>
         ${env.AFFILIATE_BANK_KEY ? `<a class="affiliate-inline-action" href="#rekening">${bank ? 'Kelola rekening' : 'Tambahkan rekening'} ↗</a>` : ''}</div>
         <div class="affiliate-progress"><span>Saldo untuk peninjauan</span><strong>${rupiah(finance.available)}</strong><progress value="${progress}" max="100" aria-label="Kemajuan menuju ambang pembayaran"></progress><small>Minimum ${rupiah(payoutPolicy.minimum_idr)}</small></div></div></section>
@@ -692,7 +710,8 @@ function exportAffiliateHistory(db, affiliateId, options, type, paidBy) {
     },
     async pull(controller) {
       try {
-          const query = activity ? statement(db, `SELECT sale.rowid AS cursor, sale.order_id, product.name, sale.state, sale.paid_at,
+          const query = activity ? statement(db, `SELECT sale.rowid AS cursor, sale.order_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at,
+              EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') AS refund_open,
               COALESCE(SUM(entry.amount),0) AS net_commission, COUNT(entry.order_id) AS entries
               FROM affiliate_acquisitions sale JOIN affiliate_products product ON product.id = sale.product_id
               LEFT JOIN affiliate_ledger entry ON entry.order_id = sale.order_id AND entry.affiliate_id = sale.affiliate_id
@@ -1179,6 +1198,41 @@ async function operatorApi(request, env, path) {
   let data;
   try { data = JSON.parse(raw); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const db = env.AFFILIATE_DB;
+  if (path === '/api/affiliate/admin/refunds') {
+    if (data?.action === 'list') {
+      const rows = await statement(db, "SELECT order_id,received_at,status,updated_at,reviewer,reason FROM affiliate_refund_cases WHERE status='open' ORDER BY received_at LIMIT 100").all();
+      return json({ cases: rows.results });
+    }
+    const reason = typeof data?.reason === 'string' ? data.reason.trim() : '';
+    if (!['open','rejected','refunded'].includes(data?.action) || !/^DG-[a-z0-9-]+-[a-f0-9]{32}$/.test(data?.orderId || '')
+      || !/^[a-zA-Z0-9@._-]{1,100}$/.test(data?.reviewer || '') || reason.length < 10 || reason.length > 500 || /[\x00-\x1f\x7f]/.test(reason)) {
+      return json({error:'Invalid refund review request'},400);
+    }
+    const now = Date.now();
+    if (data.action === 'open' && (!Number.isSafeInteger(data.receivedAt) || data.receivedAt <= 0 || data.receivedAt > now)) return json({error:'A valid receipt time is required'},400);
+    const sale = await findAcquisition(db, data.orderId);
+    if (!sale || !sale.affiliate_id) return json({error:'Order not found'},404);
+    const current = await statement(db,'SELECT * FROM affiliate_refund_cases WHERE order_id=?',data.orderId).first();
+    if (data.action !== 'open' && current?.status !== 'open' || current?.status === 'refunded') return json({error:'Refund case is not open'},409);
+    const received = data.action === 'open' ? Math.min(data.receivedAt, current?.received_at ?? data.receivedAt) : current.received_at;
+    const commands = [statement(db, `INSERT INTO affiliate_refund_cases (order_id,received_at,status,updated_at,reviewer,reason)
+      VALUES (?,?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET received_at=excluded.received_at,status=excluded.status,updated_at=excluded.updated_at,
+        reviewer=excluded.reviewer,reason=excluded.reason WHERE affiliate_refund_cases.status = ?`,
+      data.orderId,received,data.action,now,data.reviewer,reason,current?.status ?? 'open'),
+      statement(db,`INSERT INTO affiliate_refund_case_events (order_id,status,recorded_at,reviewer,reason)
+        SELECT order_id,status,updated_at,reviewer,reason FROM affiliate_refund_cases
+        WHERE order_id=? AND status=? AND updated_at=? AND reviewer=?`,data.orderId,data.action,now,data.reviewer)];
+    if (data.action === 'refunded' && sale.commission_version === 'v2') commands.push(
+      statement(db,`UPDATE affiliate_acquisitions SET state='reversed',settlement_verified_at=0 WHERE order_id=? AND state IN ('requested','paid','settled')
+        AND EXISTS (SELECT 1 FROM affiliate_refund_cases WHERE order_id=? AND status='refunded' AND updated_at=? AND reviewer=?)`,data.orderId,data.orderId,now,data.reviewer),
+      statement(db,`INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,provider_reference,recorded_at)
+        SELECT order_id,affiliate_id,product_id,'reversal',-amount,'refund-review',? FROM affiliate_ledger
+        WHERE order_id=? AND kind='commission' AND EXISTS (SELECT 1 FROM affiliate_refund_cases r
+          WHERE r.order_id=affiliate_ledger.order_id AND r.status='refunded' AND r.updated_at=? AND r.reviewer=?)
+        ON CONFLICT(order_id,kind) DO NOTHING`,now,data.orderId,now,data.reviewer));
+    const result = await db.batch(commands);
+    return result[0].meta.changes ? json({status:data.action}) : json({error:'Refund case changed'},409);
+  }
   if (path === '/api/affiliate/admin/disputes') {
     if (data?.action === 'list') {
       const rows=await statement(db,`SELECT dispute.id,dispute.status,dispute.updated_at,dispute.due_at,
@@ -1216,6 +1270,12 @@ async function operatorApi(request, env, path) {
     return results[0].meta.changes ? json({status:'reviewed',decision:data.action}) : json({error:'Dispute changed or was already reviewed'},409);
   }
   if (path === '/api/affiliate/admin/payouts') {
+    if (data?.action === 'check_inbox' && uuidPattern.test(data?.id || '')
+      && /^[a-zA-Z0-9@._-]{1,100}$/.test(data?.reviewer || '') && data.refundInboxVerified === true) {
+      const result = await statement(db, `INSERT INTO affiliate_refund_inbox_checks (payout_id,checked_at,reviewer)
+        SELECT id,?,? FROM affiliate_payouts WHERE id=? AND status='approved' ON CONFLICT DO NOTHING`,Date.now(),data.reviewer,data.id).run();
+      return json(result.meta.changes ? {status:'checked'} : {error:'Approved payout not found'},result.meta.changes ? 200 : 409);
+    }
     if (data?.action === 'list') {
       if (!env.AFFILIATE_BANK_KEY) return json({ error: 'Payout review unavailable' }, 503);
       const {paidBy}=await cutoff(db,Date.now());
@@ -1224,7 +1284,7 @@ async function operatorApi(request, env, path) {
           WHERE sale.affiliate_id=p.affiliate_id AND dispute.status <> 'WON'
             AND NOT (dispute.status='LOST' AND EXISTS (SELECT 1 FROM affiliate_dispute_reviews review
               WHERE review.dispute_id=dispute.id AND review.provider_updated_at=dispute.updated_at))) AS open_disputes,
-        EXISTS (SELECT 1 FROM affiliate_agreement_acceptances agreement WHERE agreement.affiliate_id=p.affiliate_id AND agreement.version=?) AS agreement_accepted,
+        EXISTS (SELECT 1 FROM affiliate_agreement_acceptances agreement WHERE agreement.affiliate_id=p.affiliate_id AND agreement.version IN (?, '2026-11-17-v1')) AS agreement_accepted,
         EXISTS (SELECT 1 FROM affiliate_bank_destinations b WHERE b.affiliate_id=p.affiliate_id
           AND b.updated_at=p.destination_updated_at AND b.bank_code=p.bank_code AND b.last_four=p.last_four
           AND b.encrypted_details=p.encrypted_details AND b.nonce=p.nonce) AS destination_current,
@@ -1242,7 +1302,7 @@ async function operatorApi(request, env, path) {
         if (!row.agreement_accepted) reviewNotes.push('Affiliate has not accepted the current agreement.');
         if (!row.destination_current) reviewNotes.push('Bank destination changed; cancel and review a new proposal.');
         if (row.open_disputes) reviewNotes.push(`${row.open_disputes} dispute(s) require review.`);
-        if (row.status==='proposed') reviewNotes.push('Verify identity and ownership of the exact bank account before approval.');
+        if (row.status==='proposed') reviewNotes.push('On payout Friday, verify identity, bank ownership and the customer refund inbox before approval; record pending requests first.');
         if (row.status==='approved' && row.checks_remaining) reviewNotes.push(`${row.checks_remaining} payment(s) need current provider checks before transfer.`);
         if (row.status==='unknown') reviewNotes.push('Transfer outcome is uncertain; do not submit a replacement.');
         if (row.status==='submitted') reviewNotes.push('Transfer submitted; awaiting provider outcome.');
@@ -1256,8 +1316,8 @@ async function operatorApi(request, env, path) {
     }
     if (['approve', 'cancel'].includes(data?.action) && uuidPattern.test(data?.id || '')
       && /^[a-zA-Z0-9@._-]{1,100}$/.test(data?.reviewer || '')) {
-      if (data.action === 'approve' && (data.identityVerified !== true || data.bankOwnershipVerified !== true)) {
-        return json({ error: 'Verify the affiliate identity and bank account ownership before approval' }, 400);
+      if (data.action === 'approve' && (data.identityVerified !== true || data.bankOwnershipVerified !== true || data.refundInboxVerified !== true)) {
+        return json({ error: 'Verify identity, bank ownership and the customer refund inbox before approval' }, 400);
       }
       const changed = await reviewAffiliatePayout(db, data.id, data.reviewer, data.action, Date.now(), data);
       return json(changed ? { status: data.action === 'approve' ? 'approved' : 'cancelled' }
@@ -1353,6 +1413,7 @@ async function affiliateRequest(request, env, url, path, admin) {
   if (admin) return operatorApi(request, env, path);
   const db = env.AFFILIATE_DB;
   if (path === AFFILIATE_AGREEMENT_PATH && ['GET','HEAD'].includes(request.method)) return page('Ketentuan Program Afiliasi',AFFILIATE_AGREEMENT_BODY);
+  if (path === '/affiliate-program/ketentuan/2026-11-17-v1' && ['GET','HEAD'].includes(request.method)) return page('Ketentuan Program Afiliasi (Arsip)',AFFILIATE_AGREEMENT_V1_BODY);
   if (path === `${affiliateRoot}/agreement/accept`) {
     if (request.method !== 'POST') return page('Metode tidak didukung','',405);
     if (request.headers.get('Origin') !== url.origin) return page('Permintaan tidak valid','',403);
@@ -1417,7 +1478,7 @@ export async function handleAffiliate(request, env) {
       return json({ error: 'Kode afiliasi belum dapat diperiksa.' }, 503);
     }
   }
-  const admin = ['/api/affiliate/admin/accounts', '/api/affiliate/admin/reconcile', '/api/affiliate/admin/payouts', '/api/affiliate/admin/disputes'].includes(path);
+  const admin = ['/api/affiliate/admin/accounts', '/api/affiliate/admin/reconcile', '/api/affiliate/admin/payouts', '/api/affiliate/admin/disputes', '/api/affiliate/admin/refunds'].includes(path);
   if (!admin && path !== affiliateRoot && !path.startsWith(`${affiliateRoot}/`)) return null;
   if (env.AFFILIATE_DB) {
     try {

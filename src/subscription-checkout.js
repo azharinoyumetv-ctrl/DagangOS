@@ -8,6 +8,13 @@ export const ADDONS = {
   extra_device: { name: 'Device kasir tambahan', tier: 'pro', amount: 49000 },
   extra_outlet: { name: 'Outlet tambahan', tier: 'business', amount: 149000 },
 };
+async function recordPaidAccess(db, module, orderId, result) {
+  if (!db || !result.response.ok || result.data?.activation !== 'active' || result.data?.status !== 'paid') return;
+  // Observation time is conservative: actual access began no later than now.
+  await db.prepare(`UPDATE affiliate_acquisitions SET paid_access_observed_at=?
+    WHERE order_id=? AND product_id=? AND paid_access_observed_at IS NULL AND paid_at IS NOT NULL`)
+    .bind(new Date().toISOString(), orderId, module).run();
+}
 export function addonSelection(module, addonId, period = 'monthly') {
   const addon = module === 'dapuros' && addonId === 'extra_outlet' ? { ...ADDONS[addonId], amount: 199000 } : ADDONS[addonId];
   return Object.hasOwn(CATALOG, module) && Object.hasOwn(ADDONS, addonId) && period === 'monthly'
@@ -274,6 +281,7 @@ async function paymentService(request, env, pathname) {
     }
     // The backend reads its own stored reference and independently checks this service.
     const result = await backend(module, env, '/reconcile', { body: { orderId } });
+    await recordPaidAccess(env.AFFILIATE_DB, module, orderId, result);
     return result.response.ok || result.response.status === 404 ? json({ received: true }) : json({ error: 'Activation will be retried' }, 503);
   } catch { return json({ error: 'Activation will be retried' }, 503); }
 }
@@ -294,6 +302,7 @@ export async function handleSubscriptionCheckout(request, env) {
     if (receipt.ownerId && ['paid', 'failed', 'refunded'].includes(status)) {
       try {
         const result = await backend(module, env, '/reconcile', { body: { orderId: receipt.orderId } });
+        await recordPaidAccess(env.AFFILIATE_DB, module, receipt.orderId, result);
         if (result.response.ok) {
           status = result.data.status;
           activation = result.data.activation;
