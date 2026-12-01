@@ -1,8 +1,8 @@
 // The text and version travel together. Publish a new version when these
 // program terms change; never rewrite an already accepted version.
-export const AFFILIATE_AGREEMENT_VERSION = '2026-11-17-v1';
+export const AFFILIATE_AGREEMENT_VERSION = '2026-12-01-v2';
 export const AFFILIATE_AGREEMENT_PATH = `/affiliate-program/ketentuan/${AFFILIATE_AGREEMENT_VERSION}`;
-export const AFFILIATE_AGREEMENT_BODY = `
+export const AFFILIATE_AGREEMENT_V1_BODY = `
   <p>Versi 17 November 2026 · PT DagangOS Digital Indonesia</p>
   <h2>Produk dan rujukan</h2><p>Program ini berlaku untuk Geraina dan DapurOS yang ditampilkan pada dasbor afiliasi. Anda dapat membagikan kode atau tautan produk kepada calon pelanggan. Uji coba gratis tidak menghasilkan komisi.</p>
   <h2>Diskon dan komisi</h2><p>Pelanggan yang memenuhi syarat menerima diskon 10% pada pembelian pertama yang memenuhi syarat. Untuk pembayaran pertama yang memenuhi syarat dan telah terkonfirmasi, komisi afiliasi satu kali adalah 10% dari harga standar satu bulan paket yang dibeli, termasuk jika pelanggan memilih paket tahunan. Pembaruan dan perubahan paket tidak menghasilkan komisi tambahan. Satu pelanggan dapat menghasilkan satu komisi untuk pembelian pertama yang memenuhi syarat pada setiap produk.</p>
@@ -11,3 +11,11 @@ export const AFFILIATE_AGREEMENT_BODY = `
   <h2>Pengembalian dan sengketa</h2><p>Pengembalian sebagian atas pembayaran tahunan tidak mengurangi komisi pertama yang memenuhi syarat. Pembayaran yang dikembalikan seluruhnya atau dibalik dapat menyebabkan koreksi komisi. Komisi atau pembayaran dapat ditahan selama pengembalian atau sengketa diperiksa. Ketentuan ini tidak membatasi hak pelanggan menurut hukum atau kebijakan pengembalian yang berlaku.</p>
   <h2>Akun dan bantuan</h2><p>Berikan data yang benar, jaga kerahasiaan akses dasbor, dan jangan membuat rujukan palsu atau menggunakan akun sendiri sebagai rujukan. Jika ada pertanyaan atau keberatan atas rujukan maupun pembayaran, hubungi <a href="mailto:contact@dagangos.com">contact@dagangos.com</a>.</p>
   <p><a href="/kebijakan-privasi">Kebijakan Privasi</a> · <a href="/syarat-ketentuan">Syarat &amp; Ketentuan DagangOS</a> · <a href="/kebijakan-refund">Kebijakan pengembalian</a></p>`;
+
+export const AFFILIATE_AGREEMENT_BODY = `
+  <p>Versi 1 Desember 2026 · PT DagangOS Digital Indonesia</p>
+  <h2>Produk dan rujukan</h2><p>Program berlaku untuk Geraina POS dan DapurOS. Tautan rujukan berlaku 30 hari sejak klik. Pembayaran pertama yang memenuhi syarat harus diterima sebelum 90 hari sejak awal uji coba produk. Uji coba gratis, pembaruan, add-on dan perubahan paket tidak menghasilkan komisi. Satu pelanggan dapat menghasilkan satu komisi untuk pembelian pertama yang memenuhi syarat pada setiap produk.</p>
+  <h2>Diskon dan komisi</h2><p>Pelanggan yang memenuhi syarat mendapat diskon 10% untuk pembelian pertama. Komisi sekali bayar untuk paket bulanan adalah 10% harga standar satu bulan; untuk paket tahunan adalah 10% nilai langganan setahun yang dibayar setelah diskon, tanpa pajak atau biaya yang ditagihkan terpisah. Pesanan lama tetap mengikuti ketentuan yang berlaku saat dipesan.</p>
+  <h2>Pengembalian dan sengketa</h2><p>Permintaan pengembalian dana dan sengketa menahan komisi selama pemeriksaan. Pengembalian sebagian atau seluruh nilai langganan yang dikonfirmasi menghapus komisi pesanan v2. Pembatalan perpanjangan saja tidak menghapus komisi atas pembayaran pertama yang tetap sah. Koreksi atas komisi yang telah dibayar diperhitungkan terhadap saldo berikutnya. Hak pelanggan tetap mengikuti hukum dan <a href="/kebijakan-refund">kebijakan refund</a>.</p>
+  <h2>Pembayaran komisi</h2><p>Komisi memenuhi syarat setelah dana terselesaikan, minimal 45 hari sejak pembayaran, dan 15 hari setelah berakhirnya jendela refund pelanggan yang berlaku. Permintaan refund atau sengketa harus selesai, saldo tersedia sekurangnya Rp149.000, dan identitas serta rekening telah ditinjau. Transfer yang disetujui diproses setiap Jumat mulai pukul 09.00 WIB. Komisi yang baru memenuhi syarat setelah waktu tersebut menunggu siklus berikutnya.</p>
+  <h2>Identitas dan bantuan</h2><p>Pendaftar baru menyelesaikan verifikasi identitas dan swafoto melalui penyedia verifikasi pihak ketiga. DagangOS memproses informasi sesuai <a href="/kebijakan-privasi">Kebijakan Privasi</a>. Peserta wajib memberikan data yang benar dan tidak boleh melakukan rujukan palsu atau rujukan kepada usaha sendiri. Pertanyaan dan keberatan dapat dikirim ke <a href="mailto:contact@dagangos.com">contact@dagangos.com</a>.</p>`;

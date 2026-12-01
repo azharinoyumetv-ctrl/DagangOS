@@ -1,6 +1,7 @@
 import { availableSql, cutoff } from './affiliate-payout-review.js';
 import { createPayout, findPayout, getPayout } from './affiliate-payout-provider.js';
 import { AFFILIATE_AGREEMENT_VERSION } from './affiliate-terms.js';
+import { fridayPayoutWindow } from './affiliate-payout-schedule.js';
 
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const bytes = hex => {
@@ -26,12 +27,9 @@ const mappedStatus = status => ({ ACCEPTED: 'submitted', REQUESTED: 'submitted',
 export async function executeApprovedPayout(db, env, payoutId, now = Date.now(), send = createPayout) {
   if (!idPattern.test(payoutId || '')) throw new Error('Invalid payout');
   if (env.AFFILIATE_PAYOUTS !== 'on' || !env.AFFILIATE_BANK_KEY || !env.AFFILIATE_XENDIT_KEY) return { status: 'disabled' };
-  const policy = await db.prepare('SELECT payout_day FROM affiliate_payout_policy WHERE id = 1').first();
-  if (!policy || new Date(now + 7 * 60 * 60 * 1000).getUTCDate() !== policy.payout_day) return { status: 'not_due' };
-  const localDate = new Date(now + 7 * 3600000);
-  const monthStart = Date.UTC(localDate.getUTCFullYear(), localDate.getUTCMonth(), 1) - 7 * 3600000;
-  const monthEnd = Date.UTC(localDate.getUTCFullYear(), localDate.getUTCMonth() + 1, 1) - 7 * 3600000;
-  const { paidBy } = await cutoff(db, now);
+  const window = fridayPayoutWindow(now);
+  if (!window) return { status: 'not_due' };
+  const { paidBy } = await cutoff(db, window.start);
   const row = await db.prepare('SELECT * FROM affiliate_payouts WHERE id = ? AND status = ?').bind(payoutId, 'approved').first();
   if (!row) return { status: 'not_approved' };
   const destination = await decryptDestination(env.AFFILIATE_BANK_KEY, row);
@@ -42,11 +40,14 @@ export async function executeApprovedPayout(db, env, payoutId, now = Date.now(),
         AND b.updated_at = affiliate_payouts.destination_updated_at
         AND b.bank_code = affiliate_payouts.bank_code AND b.last_four = affiliate_payouts.last_four
         AND b.encrypted_details = affiliate_payouts.encrypted_details AND b.nonce = affiliate_payouts.nonce
-        AND EXISTS (SELECT 1 FROM affiliate_agreement_acceptances agreement WHERE agreement.affiliate_id=a.id AND agreement.version=?)
+        AND EXISTS (SELECT 1 FROM affiliate_agreement_acceptances agreement WHERE agreement.affiliate_id=a.id AND agreement.version IN (?, '2026-11-17-v1'))
         AND EXISTS (SELECT 1 FROM affiliate_payout_review_attestations attestation
           WHERE attestation.payout_id = affiliate_payouts.id AND attestation.reviewer = affiliate_payouts.reviewer
             AND attestation.reviewed_at = affiliate_payouts.reviewed_at
             AND attestation.identity_verified = 1 AND attestation.bank_ownership_verified = 1)
+        AND EXISTS (SELECT 1 FROM affiliate_refund_inbox_checks inbox WHERE inbox.payout_id=affiliate_payouts.id AND inbox.checked_at >= ? AND inbox.checked_at <= ?)
+        AND NOT EXISTS (SELECT 1 FROM affiliate_refund_cases r JOIN affiliate_acquisitions s ON s.order_id=r.order_id
+          WHERE s.affiliate_id=a.id AND r.status='open')
         AND NOT EXISTS (SELECT 1 FROM affiliate_disputes dispute
           JOIN affiliate_acquisitions disputed_sale ON disputed_sale.order_id = dispute.order_id
           WHERE disputed_sale.affiliate_id = a.id AND dispute.status <> 'WON'
@@ -71,7 +72,7 @@ export async function executeApprovedPayout(db, env, payoutId, now = Date.now(),
             AND NOT EXISTS (SELECT 1 FROM affiliate_ledger rev WHERE rev.order_id=c.order_id AND rev.kind='reversal')
             AND (checked.checked_at IS NULL OR checked.checked_at < ? OR s.settlement_verified_at < checked.checked_at)
         )
-    )`).bind(now, payoutId, AFFILIATE_AGREEMENT_VERSION, paidBy, monthStart, monthEnd, paidBy, now - 7200000, paidBy, now - 7200000).run();
+    )`).bind(now, payoutId, AFFILIATE_AGREEMENT_VERSION, window.start, now, paidBy, window.start, window.end, paidBy, now - 7200000, paidBy, now - 7200000).run();
   if (!claimed.meta.changes) return { status: 'not_eligible' };
   let result;
   try {

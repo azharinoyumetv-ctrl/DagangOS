@@ -13,7 +13,7 @@ const storeId = '22222222-2222-4222-8222-222222222222';
 const signingKey = 'fixture-signing-key';
 const paymentUrl = 'https://checkout.xendit.co/web/affiliate-test-only';
 const headers = { headers: { 'Content-Type': 'application/json' } };
-const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql', '0019_affiliate_identity_checks.sql', '0020_affiliate_identity_quota.sql']
+const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql', '0019_affiliate_identity_checks.sql', '0020_affiliate_identity_quota.sql', '0021_affiliate_commission_v2.sql']
   .map(file => readFile(`migrations/${file}`, 'utf8')));
 
 async function setup(t, scope, conversionDays = null, bindings = {}) {
@@ -23,7 +23,7 @@ async function setup(t, scope, conversionDays = null, bindings = {}) {
   await mkdir(stateRoot, { recursive: true });
   const state = await mkdtemp(join(stateRoot, 'affiliate-test-'));
   const filenames = ['src/subscription-checkout.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
-    'src/affiliate-payout-review.js', 'src/affiliate-payout-execute.js', 'src/affiliate-payout-provider.js', 'src/affiliate-payout-scheduler.js', 'src/affiliate-payout-preflight.js', 'src/affiliate-terms.js'];
+    'src/affiliate-payout-review.js', 'src/affiliate-payout-execute.js', 'src/affiliate-payout-schedule.js', 'src/affiliate-payout-provider.js', 'src/affiliate-payout-scheduler.js', 'src/affiliate-payout-preflight.js', 'src/affiliate-terms.js'];
   const worker = new Miniflare({
     modules: [
       { type: 'ESModule', path: resolve('affiliate-test-worker.mjs'), contents: `
@@ -69,7 +69,7 @@ async function setup(t, scope, conversionDays = null, bindings = {}) {
   const enrolled = await createAccount('PROMOTE01', 'affiliate@example.test');
   assert.equal(enrolled.status, 201, await enrolled.clone().text());
   const { accessCode } = await enrolled.json();
-  await db.prepare("INSERT INTO affiliate_agreement_acceptances SELECT id,'2026-11-17-v1',?,'signup' FROM affiliates WHERE code='PROMOTE01'").bind(Date.now()).run();
+  await db.prepare("INSERT INTO affiliate_agreement_acceptances SELECT id,'2026-12-01-v2',?,'signup' FROM affiliates WHERE code='PROMOTE01'").bind(Date.now()).run();
   return { fetch, db, mock, createAccount, accessCode };
 }
 
@@ -116,8 +116,8 @@ test('one affiliate account serves current and future products and keeps dashboa
   assert.match(publicPage, /href="\/kebijakan-privasi"/);
   assert.match(publicPage, /Kode akses dasbor/);
   assert.match(publicPage, /Rp 149\.000/);
-  assert.match(publicPage, /tanggal 25/);
-  assert.match(publicPage, /masa tunggu 14 hari/);
+  assert.match(publicPage, /Jumat/);
+  assert.match(publicPage, /masa tunggu.*45 hari/);
   assert.match(publicPage, /Pembayaran diproses setelah peninjauan/);
   const login = await fetch('/affiliate-program/login', { method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ access: accessCode }).toString() });
   assert.equal(login.status, 303);
@@ -157,8 +157,8 @@ test('affiliate landing shows the current referral and payout settings', async t
   assert.match(html, /21 \/ 75 hari/);
   assert.match(html, /Tautan berlaku 21 hari/);
   assert.match(html, /Rp 200\.000/);
-  assert.match(html, /tanggal 20/);
-  assert.match(html, /masa tunggu 45 hari/);
+  assert.match(html, /Jumat/);
+  assert.match(html, /masa tunggu.*45 hari/);
 });
 
 test('affiliate dashboard reconciles earnings, holds, payout reservations and completed payments privately', async t => {
@@ -169,15 +169,15 @@ test('affiliate dashboard reconciles earnings, holds, payout reservations and co
   const now = Date.now(), day = 86400000;
   async function sale(id, owner, amount, age, state='settled', product='geraina') {
     const paidAt = state === 'requested' ? null : new Date(now-age*day).toISOString();
-    await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at)
-      VALUES (?,?,?,?,?,?,'pilot','starter','monthly',249000,249000,224100,?,?,?)`)
-      .bind(id,id,product,`owner-${id}`,`store-${id}`,owner,now,state,paidAt).run();
+    await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at,paid_access_observed_at)
+      VALUES (?,?,?,?,?,?,'pilot','starter','monthly',249000,249000,224100,?,?,?,?)`)
+      .bind(id,id,product,`owner-${id}`,`store-${id}`,owner,now,state,paidAt,paidAt).run();
     if (amount !== null) await db.prepare("INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,recorded_at) VALUES (?,?,?,'commission',?,?)")
       .bind(id,owner,product,amount,now).run();
   }
-  await sale('test-matured',affiliateId,200000,31);
+  await sale('test-matured',affiliateId,200000,60);
   await sale('test-waiting',affiliateId,30000,10,'settled','dapuros');
-  await sale('test-reversed',affiliateId,10000,40,'reversed');
+  await sale('test-reversed',affiliateId,10000,70,'reversed');
   await db.prepare("INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,recorded_at) VALUES ('test-reversed',?,'geraina','reversal',-10000,?)").bind(affiliateId,now).run();
   await sale('test-unsettled',affiliateId,null,2,'paid');
   await sale('other-private-order',otherId,900000,45);
@@ -446,7 +446,7 @@ test('email verification creates an affiliate once and can recover dashboard acc
   }).times(2);
   const register = () => fetch('/affiliate-program/register', { method: 'POST',
     headers: { Origin: origin, 'CF-Connecting-IP': '192.0.2.10' },
-    body: new URLSearchParams({ name: 'Mitra Testing', email: 'test@example.test',agreement:'yes',agreement_version:'2026-11-17-v1' }).toString() });
+    body: new URLSearchParams({ name: 'Mitra Testing', email: 'test@example.test',agreement:'yes',agreement_version:'2026-12-01-v2' }).toString() });
   const initialRegistration = await register();
   assert.equal(initialRegistration.status, 200, `${await initialRegistration.clone().text()} mocked messages=${messages.length}`);
   assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM affiliates').first('count'), 1);
@@ -464,7 +464,7 @@ test('email verification creates an affiliate once and can recover dashboard acc
   const code = body.match(/Kode afiliasi Anda: <strong>([A-F0-9]+)<\/strong>/)[1];
   assert.deepEqual(await db.prepare(`SELECT agreement.version, agreement.source FROM affiliate_agreement_acceptances agreement
     JOIN affiliates a ON a.id=agreement.affiliate_id WHERE a.code=?`).bind(code).first(),
-    {version:'2026-11-17-v1',source:'signup'});
+    {version:'2026-12-01-v2',source:'signup'});
   const oldCookie = created.headers.get('Set-Cookie').split(';')[0];
   assert.match(await (await fetch('/affiliate-program', { headers: { Cookie: oldCookie } })).text(), new RegExp(code));
   assert.equal((await fetch('/affiliate-program/verify', { method: 'POST', headers: { Origin: origin }, body: verifyBody })).status, 410);
@@ -495,7 +495,7 @@ test('hosted identity approval is required before a new affiliate can use referr
   assert.equal(legacyLogin.status, 303);
   const signUp = await fetch('/affiliate-program/register', {
     method: 'POST', headers: { Origin: origin, 'CF-Connecting-IP': '192.0.2.20' },
-    body: new URLSearchParams({ name: 'Application Test', email: 'kyc@example.test', agreement: 'yes', agreement_version: '2026-11-17-v1' }).toString(),
+    body: new URLSearchParams({ name: 'Application Test', email: 'kyc@example.test', agreement: 'yes', agreement_version: '2026-12-01-v2' }).toString(),
   });
   assert.equal(signUp.status, 200, `${await signUp.clone().text()} mocked messages=${messages.length}`);
   const token = new URL((await messages[0]).text.match(/https:\/\/\S+/)[0]).pathname.split('/').pop();
@@ -651,8 +651,8 @@ test('affiliate identity quota limits new Didit sessions while allowing existing
 
 test('existing affiliates can accept versioned terms without losing their account or earnings', async t => {
   const {fetch,db,createAccount}=await setup(t,'merchant_product',90);
-  const terms=await fetch('/affiliate-program/ketentuan/2026-11-17-v1');
-  assert.equal(terms.status,200);assert.match(await terms.text(),/masa tunggu 14 hari/);
+  const terms=await fetch('/affiliate-program/ketentuan/2026-12-01-v2');
+  assert.equal(terms.status,200);assert.match(await terms.text(),/minimal 45 hari/);
   const withoutAgreement=await fetch('/affiliate-program/register',{method:'POST',headers:{Origin:origin,'CF-Connecting-IP':'192.0.2.42'},
     body:new URLSearchParams({name:'Mitra',email:'mitra@example.test'}).toString()});
   assert.equal(withoutAgreement.status,400);
@@ -667,12 +667,12 @@ test('existing affiliates can accept versioned terms without losing their accoun
   const cookie=login.headers.get('Set-Cookie').split(';')[0];
   assert.match(await (await fetch('/affiliate-program',{headers:{Cookie:cookie}})).text(),/Baca dan setujui ketentuan/);
   const accept=(site,version)=>fetch('/affiliate-program/agreement/accept',{method:'POST',headers:{Origin:site,Cookie:cookie},body:new URLSearchParams({version}).toString()});
-  assert.equal((await accept('https://evil.test','2026-11-17-v1')).status,403);
+  assert.equal((await accept('https://evil.test','2026-12-01-v2')).status,403);
   assert.equal((await accept(origin,'outdated')).status,400);
-  assert.equal((await accept(origin,'2026-11-17-v1')).status,303);
-  assert.equal((await accept(origin,'2026-11-17-v1')).status,303);
+  assert.equal((await accept(origin,'2026-12-01-v2')).status,303);
+  assert.equal((await accept(origin,'2026-12-01-v2')).status,303);
   assert.deepEqual(await db.prepare('SELECT version,source FROM affiliate_agreement_acceptances WHERE affiliate_id=?').bind(id).first(),
-    {version:'2026-11-17-v1',source:'dashboard'});
+    {version:'2026-12-01-v2',source:'dashboard'});
   await assert.rejects(db.prepare('DELETE FROM affiliate_agreement_acceptances WHERE affiliate_id=?').bind(id).run());
   const dashboard=await (await fetch('/affiliate-program',{headers:{Cookie:cookie}})).text();
   assert.match(dashboard,/LEGACY99/);assert.match(dashboard,/Rp 14\.900/);
@@ -682,7 +682,7 @@ test('expired signup requests and their consent drafts can be cleaned up safely'
   const {fetch,db,mock}=await setup(t,'merchant_product',90);
   mock.get('https://api.resend.com').intercept({path:'/emails',method:'POST'}).reply(200,{id:'fixture-mail'},headers).times(2);
   const register=email=>fetch('/affiliate-program/register',{method:'POST',headers:{Origin:origin,'CF-Connecting-IP':'192.0.2.88'},
-    body:new URLSearchParams({name:'Test',email,agreement:'yes',agreement_version:'2026-11-17-v1'}).toString()});
+    body:new URLSearchParams({name:'Test',email,agreement:'yes',agreement_version:'2026-12-01-v2'}).toString()});
   assert.equal((await register('old@example.test')).status,200);
   await db.prepare('UPDATE affiliate_verification_requests SET expires_at=?').bind(Date.now()-2*86400000).run();
   assert.equal((await register('new@example.test')).status,200);
@@ -780,7 +780,7 @@ test('enrollment rejects cross-site requests, expired links, and repeated email 
   }).times(3);
   const registration = originHeader => fetch('/affiliate-program/register', { method: 'POST',
     headers: { Origin: originHeader, 'CF-Connecting-IP': '192.0.2.11' },
-    body: new URLSearchParams({ name: 'Partner', email: 'partner@example.test',agreement:'yes',agreement_version:'2026-11-17-v1' }).toString() });
+    body: new URLSearchParams({ name: 'Partner', email: 'partner@example.test',agreement:'yes',agreement_version:'2026-12-01-v2' }).toString() });
   assert.equal((await registration('https://evil.test')).status, 403);
   for (let i = 0; i < 3; i++) assert.equal((await registration(origin)).status, 200);
   assert.equal((await registration(origin)).status, 429);
@@ -872,13 +872,13 @@ test('Geraina annual checkout verifies the offer, creates one invoice, and recor
   assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM affiliate_ledger').first('count'), 0);
   xendit.intercept({ path: invoicePath }).reply(200, [{ ...invoice, status: 'SETTLED' }], headers).times(10);
   for (const result of await Promise.all(Array.from({ length: 10 }, check))) assert.equal((await result.json()).status, 'paid');
-  assert.deepEqual((await db.prepare('SELECT kind, amount FROM affiliate_ledger').all()).results, [{ kind: 'commission', amount: 14900 }]);
+  assert.deepEqual((await db.prepare('SELECT kind, amount FROM affiliate_ledger').all()).results, [{ kind: 'commission', amount: 134100 }]);
   xendit.intercept({ path: invoicePath }).reply(200, [{ ...invoice, status: 'REFUNDED' }], headers);
   assert.equal((await (await check()).json()).status, 'refunded');
   xendit.intercept({ path: invoicePath }).reply(200, [{ ...invoice, status: 'SETTLED' }], headers);
   assert.equal((await (await check()).json()).status, 'refunded');
   assert.deepEqual((await db.prepare('SELECT kind, amount FROM affiliate_ledger ORDER BY kind').all()).results,
-    [{ kind: 'commission', amount: 14900 }, { kind: 'reversal', amount: -14900 }]);
+    [{ kind: 'commission', amount: 134100 }, { kind: 'reversal', amount: -134100 }]);
   mock.assertNoPendingInterceptors();
 });
 
@@ -1066,6 +1066,26 @@ test('provider SUCCESSFUL transaction only credits after settlement and becomes 
   await observeAcquisition(db, acquisition, invoice, {...transaction, settlement_status:'SETTLED'});
   assert.equal(await db.prepare('SELECT amount FROM affiliate_ledger WHERE order_id = ?').bind(order).first('amount'), 14900);
   assert.ok(await db.prepare('SELECT settlement_verified_at FROM affiliate_acquisitions WHERE order_id = ?').bind(order).first('settlement_verified_at'));
+});
+
+test('v2 annual commission uses the paid annual amount and a reviewed refund reverses it once', async t => {
+  const {db, fetch} = await setup(t, 'merchant_product', 90);
+  const affiliateId = await db.prepare("SELECT id FROM affiliates WHERE code='PROMOTE01'").first('id');
+  const order = `DG-geraina-${'f'.repeat(32)}`, now = Date.now();
+  await db.prepare(`INSERT INTO affiliate_acquisitions
+    (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,commission_version)
+    VALUES (?,?,'geraina',?,?,?,'pilot-1','starter','yearly',1490000,149000,1341000,?,'requested','v2')`)
+    .bind(order,order,ownerId,storeId,affiliateId,now).run();
+  const invoice={external_id:order,amount:1341000,paid_amount:1341000,currency:'IDR',status:'PAID',paid_at:new Date(now).toISOString()};
+  const transaction={id:'txn-v2',reference_id:order,type:'PAYMENT',currency:'IDR',amount:1341000,cashflow:'MONEY_IN',status:'SUCCESSFUL',settlement_status:'SETTLED',refund_status:'NONE',amount_refunded_successfully:0,reversal_status:'NONE',reversal_amount_successful:0};
+  await observeAcquisition(db, await db.prepare('SELECT * FROM affiliate_acquisitions WHERE order_id=?').bind(order).first(), invoice, transaction);
+  assert.equal(await db.prepare("SELECT amount FROM affiliate_ledger WHERE order_id=? AND kind='commission'").bind(order).first('amount'),134100);
+  const action = body => fetch('/api/affiliate/admin/refunds',{method:'POST',headers:{Authorization:'Bearer operator-fixture','Content-Type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await action({action:'open',orderId:order,receivedAt:now,reviewer:'owner',reason:'Customer refund requested'})).status,200);
+  assert.equal((await action({action:'refunded',orderId:order,reviewer:'owner',reason:'Subscription refund confirmed'})).status,200);
+  assert.equal(await db.prepare("SELECT amount FROM affiliate_ledger WHERE order_id=? AND kind='reversal'").bind(order).first('amount'),-134100);
+  assert.equal((await action({action:'refunded',orderId:order,reviewer:'owner',reason:'Subscription refund confirmed'})).status,409);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM affiliate_ledger WHERE order_id=? AND kind='reversal'").bind(order).first('n'),1);
 });
 
 test('a provider refund in progress prevents a previously verified commission from being paid out', async t => {
@@ -1303,8 +1323,8 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
   const { fetch, db, mock } = await setup(t, 'merchant_product', 90);
   const affiliateId = await db.prepare("SELECT id FROM affiliates WHERE code = 'PROMOTE01'").first('id');
   const now = Date.now();
-  const currentDay = new Date(now + 7 * 3600000).getUTCDate();
-  const payoutNow = now - Math.max(0, currentDay - 28) * 86400000;
+  const local = new Date(now + 7 * 3600000);
+  const payoutNow = Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate() - (local.getUTCDay()+2)%7,8);
   await db.prepare('UPDATE affiliate_payout_policy SET payout_day = ? WHERE id = 1')
     .bind(new Date(payoutNow + 7 * 3600000).getUTCDate()).run();
   const iv = new Uint8Array(12), keyBytes = new Uint8Array(32);
@@ -1322,14 +1342,14 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
       VALUES (?, ?, ?, ?, ?, ?, 'pilot-1', 'starter', 'monthly', 149000, 149000, 134100, ?, 'requested')`)
       .bind(order, `scope:${order}`, product, ownerId, storeId, affiliateId, payoutNow).run();
     const invoice = { external_id: order, id: `invoice-${i}`, amount: 134100, paid_amount: 134100, currency: 'IDR',
-      status: 'SETTLED', paid_at: new Date(payoutNow - 31 * 86400000).toISOString() };
+      status: 'SETTLED', paid_at: new Date(payoutNow - 50 * 86400000).toISOString() };
     await observeAcquisition(db, await db.prepare('SELECT * FROM affiliate_acquisitions WHERE order_id = ?').bind(order).first(), invoice,
       { id: `txn-${i}`, reference_id: order, type: 'PAYMENT', currency: 'IDR', amount: 134100,
         cashflow: 'MONEY_IN', status: 'SUCCESS', settlement_status: 'SETTLED',
         refund_status:'NONE',amount_refunded_successfully:0,reversal_status:'NONE',reversal_amount_successful:0 });
   }
   // Seed verified settlement as of the simulated payout day.
-  await db.prepare('UPDATE affiliate_acquisitions SET settlement_verified_at = ?').bind(payoutNow).run();
+  await db.prepare('UPDATE affiliate_acquisitions SET settlement_verified_at = ?, paid_access_observed_at = paid_at').bind(payoutNow).run();
   const run = () => fetch(`/__test/payout?now=${payoutNow}`);
   assert.deepEqual(await (await run()).json(), {prepared: 1, executed: 0, failed: 0});
   const admin = body => fetch('/api/affiliate/admin/payouts', { method: 'POST',
@@ -1340,7 +1360,7 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
   assert.equal(list.payouts[0].amount, 149000);
   assert.equal(list.payouts[0].accountName, 'Test Affiliate');
   assert.equal(list.payouts[0].destinationCurrent,true);
-  assert.ok(list.payouts[0].reviewNotes.some(note=>note.includes('Verify identity')));
+  assert.ok(list.payouts[0].reviewNotes.some(note=>note.toLowerCase().includes('verify identity')));
   const id = list.payouts[0].id;
   await db.prepare('UPDATE affiliate_bank_destinations SET updated_at=updated_at+1 WHERE affiliate_id=?').bind(affiliateId).run();
   const changedBank=await (await admin({action:'list'})).json();
@@ -1348,14 +1368,15 @@ test('payout flow: settled Geraina and DapurOS commissions, authenticated review
   assert.ok(changedBank.payouts[0].reviewNotes.some(note=>note.includes('Bank destination changed')));
   await db.prepare('UPDATE affiliate_bank_destinations SET updated_at=updated_at-1 WHERE affiliate_id=?').bind(affiliateId).run();
   assert.equal((await admin({action:'approve', id, reviewer:'owner'})).status, 400);
-  assert.equal((await admin({action:'approve', id, reviewer:'owner', identityVerified:true, bankOwnershipVerified:true})).status, 200);
+  assert.equal((await admin({action:'approve', id, reviewer:'owner', identityVerified:true, bankOwnershipVerified:true, refundInboxVerified:true})).status, 200);
+  await db.prepare('INSERT INTO affiliate_refund_inbox_checks VALUES (?,?,?)').bind(id,payoutNow,'owner').run();
   const approved=await (await admin({action:'list'})).json();
   assert.equal(approved.payouts[0].checksRemaining,10);
   assert.ok(approved.payouts[0].reviewNotes.some(note=>note.includes('provider checks')));
   const provider = mock.get('https://api.xendit.co');
   for(let i=0;i<10;i++) {
     const product=i%2?'dapuros':'geraina',order=`DG-${product}-${i.toString(16).repeat(32)}`;
-    const invoice={external_id:order,id:`invoice-${i}`,amount:134100,paid_amount:134100,currency:'IDR',status:'SETTLED',paid_at:new Date(payoutNow-31*86400000).toISOString()};
+    const invoice={external_id:order,id:`invoice-${i}`,amount:134100,paid_amount:134100,currency:'IDR',status:'SETTLED',paid_at:new Date(payoutNow-50*86400000).toISOString()};
     const transaction={id:`txn-${i}`,reference_id:order,type:'PAYMENT',currency:'IDR',amount:134100,cashflow:'MONEY_IN',status:'SUCCESS',settlement_status:'SETTLED',refund_status:'NONE',amount_refunded_successfully:0,reversal_status:'NONE',reversal_amount_successful:0};
     provider.intercept({path:`/v2/invoices?external_id=${order}&limit=10`}).reply(200,[invoice],headers);
     provider.intercept({path:`/transactions?types=PAYMENT&reference_id=${order}&currency=IDR&limit=10`}).reply(200,{data:[transaction],has_more:false},headers);
