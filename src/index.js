@@ -5,6 +5,7 @@ import { portalPage } from './portal-pages.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
 import { readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
+import { handleAffiliateOwner } from './affiliate-owner.js';
 
 function injectPublicSupport(body) {
   if (!body || body.includes('/support-chat.js')) return body;
@@ -87,6 +88,9 @@ export default {
     try {
       const url = new URL(request.url);
       const pathname = url.pathname;
+
+      const ownerResponse = await handleAffiliateOwner(request, env);
+      if (ownerResponse) return ownerResponse;
 
       const publicProductPath = gerainaCanonicalPath(pathname) || dapurosCanonicalPath(pathname);
       if (publicProductPath && publicProductPath !== pathname && ['GET', 'HEAD'].includes(request.method)) {

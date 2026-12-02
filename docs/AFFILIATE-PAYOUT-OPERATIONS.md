@@ -1,5 +1,8 @@
 # Affiliate payout operations
 
+> **Security and policy warning:** The DagangOS repository is public. Its Actions inputs and logs must not be treated as private: the existing payout workflow can reveal affiliate names, account-holder names, masked bank details, order references and case reasons. Do not run the workflow with sensitive details or rely on the older 14-day schedule described below. Use an authorized private operations channel and the current 45-day/Friday policy until this runbook and the review workflow are replaced.
+
+
 The payout queue is shared by Geraina and DapurOS. Approved payouts may be sent automatically on the scheduled date; unapproved proposals are never sent.
 
 The system creates a proposal when an active affiliate has an email-verified bank destination and at least Rp149,000 in commission from customer payments at least 14 days old. Email verification confirms control of the affiliate email; it does **not** verify identity or ownership of the bank account.
@@ -27,3 +30,4 @@ An `unknown` status means that the transfer request's outcome is uncertain. Do n
 ## Current test evidence
 
 The local Worker integration exercises commission creation, proposal, authenticated review, scheduled execution, and status reconciliation using a simulated provider. A separate explicitly enabled test uses a development-mode provider credential for a test payout and reads the same payout by ID and reference. Neither test moves live funds.
+

@@ -8,6 +8,7 @@ import { observeAcquisition } from '../src/affiliate-program.js';
 import { findInvoice, xenditRequest } from '../src/xendit-payments.js';
 import { recordPaidAccess } from '../src/affiliate-activation.js';
 import { proposeAffiliatePayout } from '../src/affiliate-payout-review.js';
+import { handleAffiliateOwner, ownerReport, verifyOwnerAccess } from '../src/affiliate-owner.js';
 
 const origin = 'https://dagangos.com';
 const ownerId = '11111111-1111-4111-8111-111111111111';
@@ -1521,4 +1522,71 @@ test('first checkout lets the owner claim a valid code once and shows the new to
   assert.equal((await submit(fetch, order, '', { confirm_referral })).headers.get('Location'), paymentUrl);
   assert.equal(await db.prepare('SELECT charged_amount FROM affiliate_acquisitions').first('charged_amount'), 224100);
   mock.assertNoPendingInterceptors();
+});
+
+test('owner report counts each product without multiplying visits, sales or ledger entries', async t => {
+  const {db}=await setup(t,'merchant_product',90);
+  const id=await db.prepare("SELECT id FROM affiliates WHERE code='PROMOTE01'").first('id');
+  const now=Date.now(), order=`DG-geraina-${'d'.repeat(32)}`, paid=new Date(now-60*86400000).toISOString();
+  for(let i=0;i<3;i++) await db.prepare('INSERT INTO affiliate_visits VALUES (?,?,?,?)').bind(`visit-${i}`,id,'geraina',now).run();
+  await db.prepare("INSERT INTO affiliate_attributions VALUES (?,?,?,NULL,'signup_code','pilot',?,?)").bind(ownerId,'geraina',id,now,now+86400000).run();
+  await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at,paid_access_observed_at)
+    VALUES (?,?,'geraina',?,?,?,'pilot','starter','monthly',149000,149000,134100,?,'settled',?,?)`).bind(order,order,ownerId,storeId,id,now,paid,paid).run();
+  await db.prepare("INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,recorded_at) VALUES (?,?,'geraina','commission',14900,?)").bind(order,id,now).run();
+  const report=await ownerReport(db,new URLSearchParams(),now);
+  assert.equal(report.summary.signups,1);assert.equal(report.summary.paid_orders,1);assert.equal(report.summary.net_commission,14900);
+  assert.equal(report.affiliates[0].visits,3);assert.equal(report.affiliates[0].signups,1);assert.equal(report.affiliates[0].paid_orders,1);
+  assert.equal(report.affiliates[0].net_commission,14900);assert.equal(report.affiliates[0].available_balance,14900);
+  const filtered=await ownerReport(db,new URLSearchParams({product:'dapuros'}),now);
+  assert.equal(filtered.affiliates[0].paid_orders,0);assert.equal(filtered.affiliates[0].available_balance,14900);
+  const recent=await ownerReport(db,new URLSearchParams({period:'30'}),now);
+  assert.equal(recent.affiliates[0].paid_orders,0);assert.equal(recent.affiliates[0].visits,3);
+  assert.equal(recent.affiliates[0].available_balance,14900);
+  const absent=await ownerReport(db,new URLSearchParams({q:'missing'}),now);assert.equal(absent.pagination.total,0);
+});
+
+test('owner access requires a signed, unexpired Cloudflare assertion for the configured application', async () => {
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);jwk.kid='test-key';jwk.alg='RS256';jwk.use='sig';
+  const team='https://example.cloudflareaccess.com',aud='a'.repeat(64), now=Date.now();
+  const enc=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token=async overrides=>{const h=enc({alg:'RS256',kid:'test-key'}), p=enc({iss:team,aud:[aud],exp:Math.floor(now/1000)+60,...overrides});
+    const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(`${h}.${p}`));return `${h}.${p}.${Buffer.from(sig).toString('base64url')}`;};
+  const request=value=>new Request('https://dagangos.com/admin/affiliate',{headers:value?{'Cf-Access-Jwt-Assertion':value}:{}});
+  const keys=async()=>Response.json({keys:[jwk]});const env={AFFILIATE_ACCESS_TEAM:team,AFFILIATE_ACCESS_AUD:aud};
+  assert.equal(await verifyOwnerAccess(request(await token({})),env,keys,now),true);
+  assert.equal(await verifyOwnerAccess(request(),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({aud:['wrong']})),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({iss:'https://other.cloudflareaccess.com'})),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({nbf:Math.floor(now/1000)+60})),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({exp:Math.floor(now/1000)-1})),env,keys,now),false);
+  const signed=await token({});
+  const altered=signed.replace(/^[^.]+\.[^.]+/,`${enc({alg:'RS256',kid:'test-key'})}.${enc({iss:team,aud:[aud],exp:Math.floor(now/1000)+120})}`);
+  assert.equal(await verifyOwnerAccess(request(altered),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({})),{...env,AFFILIATE_ACCESS_TEAM:'https://evil.example'},keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({})),env,async()=>Response.json({keys:[]}),now),false);
+});
+
+test('owner dashboard and agent report reject anonymous access and protect rendered names', async t => {
+  const {db}=await setup(t,'merchant_product',90);
+  await db.prepare("UPDATE affiliates SET name='<script>alert(1)</script>' WHERE code='PROMOTE01'").run();
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);jwk.kid='owner-test';jwk.alg='RS256';
+  const team='https://example.cloudflareaccess.com', aud='b'.repeat(64), enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const first=enc({alg:'RS256',kid:'owner-test'}), second=enc({iss:team,aud:[aud],exp:Math.floor(Date.now()/1000)+60});
+  const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(`${first}.${second}`));
+  const token=`${first}.${second}.${Buffer.from(signature).toString('base64url')}`;
+  const original=globalThis.fetch;globalThis.fetch=async url=>{assert.equal(url,`${team}/cdn-cgi/access/certs`);return Response.json({keys:[jwk]});};
+  t.after(()=>{globalThis.fetch=original;});
+  const env={AFFILIATE_DB:db,AFFILIATE_ACCESS_TEAM:team,AFFILIATE_ACCESS_AUD:aud};
+  const get=(path,auth=true)=>handleAffiliateOwner(new Request(`https://dagangos.com${path}`,{headers:auth?{'Cf-Access-Jwt-Assertion':token}:{}}),env);
+  assert.equal((await get('/admin/affiliate',false)).status,403);
+  assert.equal((await get('/admin/affiliate/api/report',false)).status,403);
+  const page=await get('/admin/affiliate');assert.equal(page.status,200);assert.equal(page.headers.get('Cache-Control'),'no-store, private');
+  const html=await page.text();assert.match(html,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);assert.doesNotMatch(html,/<script>alert/);
+  const report=await get('/admin/affiliate/api/report');assert.equal(report.status,200);assert.equal((await report.json()).summary.affiliates,1);
+  const search=await handleAffiliateOwner(new Request('https://dagangos.com/admin/affiliate',{method:'POST',headers:{'Cf-Access-Jwt-Assertion':token,Origin:'https://dagangos.com','Content-Type':'application/x-www-form-urlencoded'},body:'q=does-not-exist'}),env);
+  assert.match(await search.text(),/Belum ada mitra yang sesuai/);
+  const foreign=await handleAffiliateOwner(new Request('https://dagangos.com/admin/affiliate',{method:'POST',headers:{'Cf-Access-Jwt-Assertion':token,Origin:'https://evil.example','Content-Type':'application/x-www-form-urlencoded'},body:'q=x'}),env);
+  assert.equal(foreign.status,403);
 });

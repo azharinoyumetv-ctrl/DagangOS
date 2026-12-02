@@ -218,3 +218,11 @@ test('DagangOS Web workflow shows the public catalog and demo dashboard', async 
     assert.match(body, /Kelola website<\/b><small>Kelola halaman/)
   }
 })
+
+test('owner dashboard is closed when private access is not configured', async () => {
+  for (const path of ['/admin/affiliate','/admin/affiliate/api/report']) {
+    const response=await worker.fetch(new Request(`https://dagangos.com${path}`),env,{});
+    assert.equal(response.status,403);assert.equal(response.headers.get('Cache-Control'),'no-store, private');
+    assert.doesNotMatch(await response.text(),/Mitra terdaftar|affiliate_code/);
+  }
+});
