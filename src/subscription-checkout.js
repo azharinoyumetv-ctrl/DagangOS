@@ -1,6 +1,7 @@
 import { claimPaymentSession, createPaymentSession, createPaymentLink, findCheckoutPayment, findInvoice, verifiedInvoiceStatus, equalToken, invoiceUrl } from './xendit-payments.js';
 import { acquisitionQuote, checkoutPolicy, claimAcquisitionInvoice, findAcquisition, observeAcquisition, reserveAcquisition, tenPercent } from './affiliate-program.js';
 import { CATALOG, subscriptionBackendHost } from './subscription-products.js';
+import { recordPaidAccess } from './affiliate-activation.js';
 // Subscription orders belong to a verified account and product store. Product backends
 // grant access only after checking payment truth with this central payment service.
 export { CATALOG };
@@ -8,13 +9,6 @@ export const ADDONS = {
   extra_device: { name: 'Device kasir tambahan', tier: 'pro', amount: 49000 },
   extra_outlet: { name: 'Outlet tambahan', tier: 'business', amount: 149000 },
 };
-async function recordPaidAccess(db, module, orderId, result) {
-  if (!db || !result.response.ok || result.data?.activation !== 'active' || result.data?.status !== 'paid') return;
-  // Observation time is conservative: actual access began no later than now.
-  await db.prepare(`UPDATE affiliate_acquisitions SET paid_access_observed_at=?
-    WHERE order_id=? AND product_id=? AND paid_access_observed_at IS NULL AND paid_at IS NOT NULL`)
-    .bind(new Date().toISOString(), orderId, module).run();
-}
 export function addonSelection(module, addonId, period = 'monthly') {
   const addon = module === 'dapuros' && addonId === 'extra_outlet' ? { ...ADDONS[addonId], amount: 199000 } : ADDONS[addonId];
   return Object.hasOwn(CATALOG, module) && Object.hasOwn(ADDONS, addonId) && period === 'monthly'
