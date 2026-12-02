@@ -4,7 +4,7 @@ This repository is public. GitHub Actions inputs and logs are not an appropriate
 
 ## Private payout review
 
-Open the owner dashboard at `https://dagangos.com/admin/affiliate` using the authorized Cloudflare Access identity. Review the proposed payout, affiliate, amount, bank and masked account digits. Independently verify the affiliate's identity, ownership of the **exact** bank destination, and the customer refund inbox before confirming those checks and approving. A name and four digits alone do not prove ownership. Never attest to a check without evidence.
+Open the owner dashboard at `https://dagangos.com/admin/affiliate` using the authorized Cloudflare Access identity. The payout queue shows masked account digits. Select the proposed payout's review control to display its full destination in a private, non-cached page. Independently verify the affiliate's identity, ownership of that **exact** bank destination, and the customer refund inbox before confirming those checks and approving. A name and four digits alone do not prove ownership. Never attest to a check without evidence. Do not copy bank details into logs, chat or tickets.
 
 Approval reserves a specific payout and bank snapshot; it is not confirmation that a transfer has been sent or succeeded. The scheduler rechecks eligibility, destination, settlement, refunds and disputes before processing. Bank changes, a refund, or an unresolved dispute can hold or invalidate a payout. Review the provider's final status before reporting payment as complete.
 
