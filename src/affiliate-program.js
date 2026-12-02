@@ -4,6 +4,7 @@ import { reviewAffiliatePayout, availableSql, cutoff } from './affiliate-payout-
 import { decryptDestination } from './affiliate-payout-execute.js';
 import { AFFILIATE_AGREEMENT_VERSION, AFFILIATE_AGREEMENT_PATH, AFFILIATE_AGREEMENT_BODY, AFFILIATE_AGREEMENT_V1_BODY } from './affiliate-terms.js';
 import { createIdentitySession, identityConfigured, readIdentitySession } from './affiliate-identity.js';
+import { recordPaidAccess } from './affiliate-activation.js';
 
 const day = 86400000;
 const affiliateRoot = '/affiliate-program';
@@ -276,17 +277,14 @@ export async function reconcileAffiliateBatch(env, now = Date.now(), limit = 5) 
     await statement(db, 'UPDATE affiliate_acquisitions SET reconciled_at = ? WHERE order_id = ?', now, acquisition.order_id).run();
     try {
       await reconcileAcquisition(db, env, acquisition, true);
-      if (!acquisition.paid_access_observed_at) {
+      if (!acquisition.paid_access_activated_at) {
         const host = subscriptionBackendHost(env, acquisition.product_id);
         const response = await fetch(`https://${host}/api/subscriptions/reconcile`, {
           method:'POST', headers:{'Content-Type':'application/json','X-DagangOS-Module':acquisition.product_id},
           body:JSON.stringify({orderId:acquisition.order_id}), signal:AbortSignal.timeout(20000), redirect:'manual',
         });
         const result = await response.json().catch(() => ({}));
-        if (response.ok && result.status === 'paid' && result.activation === 'active') {
-          await statement(db,`UPDATE affiliate_acquisitions SET paid_access_observed_at=?
-            WHERE order_id=? AND paid_at IS NOT NULL AND paid_access_observed_at IS NULL`,new Date().toISOString(),acquisition.order_id).run();
-        }
+        await recordPaidAccess(db,acquisition.product_id,acquisition.order_id,{response,data:result});
       }
     }
     catch { failed++; }
@@ -389,7 +387,8 @@ const bankLabel = code => payoutBankLabels.get(code) || 'Bank';
 function activityStatus(sale, paidBy) {
   if (sale.refund_open) return 'Ditahan untuk pemeriksaan refund';
   if (sale.state === 'paid') return 'Menunggu penyelesaian pembayaran';
-  if (sale.state === 'settled') return sale.entries ? (sale.paid_at && sale.paid_access_observed_at && sale.paid_at <= paidBy && sale.paid_access_observed_at <= paidBy ? 'Masa tunggu selesai' : 'Dalam masa tunggu') : 'Komisi belum tercatat';
+  const accessAt = sale.paid_access_activated_at || sale.paid_access_observed_at;
+  if (sale.state === 'settled') return sale.entries ? (sale.paid_at && accessAt && sale.paid_at <= paidBy && accessAt <= paidBy ? 'Masa tunggu selesai' : 'Dalam masa tunggu') : 'Komisi belum tercatat';
   if (sale.state === 'failed') return 'Pembayaran tidak selesai';
   if (sale.state === 'reversed') return 'Dibatalkan / dikembalikan';
   return 'Menunggu pembayaran';
@@ -471,7 +470,7 @@ async function affiliateFinance(db, affiliateId, policy, options, createdAt, now
   const [balanceResult, totalsResult, payoutTotalsResult, payouts, sales, registrationsResult, saleCountResult, payoutCountResult, monthlyResult] = await db.batch([
     statement(db, `SELECT ${availableSql} AS amount FROM affiliates a WHERE a.id = ?`, paidBy, affiliateId),
     statement(db, `SELECT COALESCE(SUM(entry.amount),0) AS earned,
-      COALESCE(SUM(CASE WHEN sale.paid_at IS NULL OR MAX(sale.paid_at, COALESCE(sale.paid_access_observed_at,'9999')) > ?
+      COALESCE(SUM(CASE WHEN sale.paid_at IS NULL OR MAX(sale.paid_at, COALESCE(sale.paid_access_activated_at,sale.paid_access_observed_at,'9999')) > ?
         OR EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') THEN entry.amount ELSE 0 END),0) AS waiting
       FROM affiliate_ledger entry JOIN affiliate_acquisitions sale ON sale.order_id = entry.order_id
       WHERE entry.affiliate_id = ?`, paidBy, affiliateId),
@@ -482,7 +481,7 @@ async function affiliateFinance(db, affiliateId, policy, options, createdAt, now
     statement(db, `SELECT id, status, amount, bank_code, last_four, created_at, submitted_at, completed_at
       FROM affiliate_payouts WHERE affiliate_id = ? AND (? = '' OR status = ?) ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`,
       affiliateId, options.payoutState, options.payoutState, dashboardPageSize, (options.payoutPage-1)*dashboardPageSize),
-    statement(db, `SELECT sale.order_id, sale.product_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at,
+    statement(db, `SELECT sale.order_id, sale.product_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at, sale.paid_access_activated_at,
       EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') AS refund_open,
       COALESCE(SUM(entry.amount),0) AS net_commission, COUNT(entry.order_id) AS entries
       FROM affiliate_acquisitions sale JOIN affiliate_products product ON product.id = sale.product_id
@@ -710,7 +709,7 @@ function exportAffiliateHistory(db, affiliateId, options, type, paidBy) {
     },
     async pull(controller) {
       try {
-          const query = activity ? statement(db, `SELECT sale.rowid AS cursor, sale.order_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at,
+          const query = activity ? statement(db, `SELECT sale.rowid AS cursor, sale.order_id, product.name, sale.state, sale.paid_at, sale.paid_access_observed_at, sale.paid_access_activated_at,
               EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open') AS refund_open,
               COALESCE(SUM(entry.amount),0) AS net_commission, COUNT(entry.order_id) AS entries
               FROM affiliate_acquisitions sale JOIN affiliate_products product ON product.id = sale.product_id

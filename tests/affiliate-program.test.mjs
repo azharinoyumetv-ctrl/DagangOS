@@ -6,6 +6,8 @@ import { Miniflare, createFetchMock } from 'miniflare';
 import { selection, signReceipt } from '../src/subscription-checkout.js';
 import { observeAcquisition } from '../src/affiliate-program.js';
 import { findInvoice, xenditRequest } from '../src/xendit-payments.js';
+import { recordPaidAccess } from '../src/affiliate-activation.js';
+import { proposeAffiliatePayout } from '../src/affiliate-payout-review.js';
 
 const origin = 'https://dagangos.com';
 const ownerId = '11111111-1111-4111-8111-111111111111';
@@ -13,7 +15,7 @@ const storeId = '22222222-2222-4222-8222-222222222222';
 const signingKey = 'fixture-signing-key';
 const paymentUrl = 'https://checkout.xendit.co/web/affiliate-test-only';
 const headers = { headers: { 'Content-Type': 'application/json' } };
-const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql', '0019_affiliate_identity_checks.sql', '0020_affiliate_identity_quota.sql', '0021_affiliate_commission_v2.sql']
+const migrations = await Promise.all(['0001_affiliate_program.sql', '0002_affiliate_attributions.sql', '0003_affiliate_payout_policy.sql', '0004_affiliate_enrollment.sql', '0005_affiliate_reconciliation.sql', '0006_affiliate_bank_details.sql', '0007_affiliate_payout_review.sql', '0008_affiliate_payout_review_audit.sql', '0009_affiliate_payout_month.sql', '0010_affiliate_payout_completion.sql', '0011_affiliate_code_registry.sql', '0012_affiliate_review_attestations.sql', '0013_affiliate_disputes.sql', '0014_affiliate_wait_14_days.sql', '0015_affiliate_agreements.sql', '0016_affiliate_email_signals.sql', '0017_affiliate_payout_preflight.sql', '0018_subscription_payment_sessions.sql', '0019_affiliate_identity_checks.sql', '0020_affiliate_identity_quota.sql', '0021_affiliate_commission_v2.sql', '0022_affiliate_activation_time.sql']
   .map(file => readFile(`migrations/${file}`, 'utf8')));
 
 async function setup(t, scope, conversionDays = null, bindings = {}) {
@@ -22,7 +24,7 @@ async function setup(t, scope, conversionDays = null, bindings = {}) {
   const stateRoot = resolve('.wrangler');
   await mkdir(stateRoot, { recursive: true });
   const state = await mkdtemp(join(stateRoot, 'affiliate-test-'));
-  const filenames = ['src/subscription-checkout.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
+  const filenames = ['src/subscription-checkout.js', 'src/affiliate-activation.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
     'src/affiliate-payout-review.js', 'src/affiliate-payout-execute.js', 'src/affiliate-payout-schedule.js', 'src/affiliate-payout-provider.js', 'src/affiliate-payout-scheduler.js', 'src/affiliate-payout-preflight.js', 'src/affiliate-terms.js'];
   const worker = new Miniflare({
     modules: [
@@ -1086,6 +1088,47 @@ test('v2 annual commission uses the paid annual amount and a reviewed refund rev
   assert.equal(await db.prepare("SELECT amount FROM affiliate_ledger WHERE order_id=? AND kind='reversal'").bind(order).first('amount'),-134100);
   assert.equal((await action({action:'refunded',orderId:order,reviewer:'owner',reason:'Subscription refund confirmed'})).status,409);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM affiliate_ledger WHERE order_id=? AND kind='reversal'").bind(order).first('n'),1);
+});
+
+test('verified activation corrects a late observation without resetting the affiliate wait', async t => {
+  const {db}=await setup(t,'merchant_product',90);
+  const affiliate=await db.prepare("SELECT id FROM affiliates WHERE code='PROMOTE01'").first('id');
+  const now=Date.now(), day=86400000, paid=new Date(now-80*day).toISOString();
+  const observed=new Date(now-2*day).toISOString(), activated=new Date(now-50*day).toISOString();
+  const order=`DG-geraina-${'a'.repeat(32)}`;
+  await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at,paid_access_observed_at)
+    VALUES (?,?,'geraina',?,?,?,'pilot','starter','monthly',149000,149000,134100,?,'settled',?,?)`)
+    .bind(order,order,ownerId,storeId,affiliate,now,paid,observed).run();
+  await db.prepare("INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,recorded_at) VALUES (?,?,'geraina','commission',149000,?)").bind(order,affiliate,now).run();
+  await db.prepare("INSERT INTO affiliate_bank_destinations VALUES (?,'ID_BCA','1234','cipher','nonce',?)").bind(affiliate,now).run();
+  assert.equal(await proposeAffiliatePayout(db,affiliate,now),null);
+  const result=activated_at=>({response:{ok:true},data:{status:'paid',activation:'active',activated_at}});
+  await recordPaidAccess(db,'geraina',order,result(new Date(now+day).toISOString()),now);
+  await recordPaidAccess(db,'geraina',order,result(new Date(now-90*day).toISOString()),now);
+  assert.equal(await db.prepare('SELECT paid_access_activated_at FROM affiliate_acquisitions WHERE order_id=?').bind(order).first('paid_access_activated_at'),null);
+  await recordPaidAccess(db,'geraina',order,result(activated),now);
+  assert.ok(await proposeAffiliatePayout(db,affiliate,now));
+  await recordPaidAccess(db,'geraina',order,result(new Date(now-48*day).toISOString()),now);
+  const saved=await db.prepare('SELECT paid_access_activated_at,paid_access_observed_at FROM affiliate_acquisitions WHERE order_id=?').bind(order).first();
+  assert.deepEqual(saved,{paid_access_activated_at:activated,paid_access_observed_at:observed});
+});
+
+test('DapurOS records its verified activation and preserves unknown historical dates', async t => {
+  const {db}=await setup(t,'merchant_product',90);
+  const affiliate=await db.prepare("SELECT id FROM affiliates WHERE code='PROMOTE01'").first('id');
+  const now=Date.now(),day=86400000,paid=new Date(now-60*day).toISOString(), activated=new Date(now-50*day).toISOString();
+  const order=`DG-dapuros-${'b'.repeat(32)}`;
+  await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at)
+    VALUES (?,?,'dapuros',?,?,?,'pilot','starter','monthly',249000,249000,224100,?,'settled',?)`)
+    .bind(order,order,ownerId,storeId,affiliate,now,paid).run();
+  const response={response:{ok:true},data:{status:'paid',activation:'active',activated_at:null}};
+  await recordPaidAccess(db,'geraina',order,response,now);
+  assert.equal(await db.prepare('SELECT paid_access_observed_at FROM affiliate_acquisitions WHERE order_id=?').bind(order).first('paid_access_observed_at'),null);
+  await recordPaidAccess(db,'dapuros',order,response,now);
+  assert.equal(await db.prepare('SELECT paid_access_activated_at FROM affiliate_acquisitions WHERE order_id=?').bind(order).first('paid_access_activated_at'),null);
+  response.data.activated_at=activated;
+  await recordPaidAccess(db,'dapuros',order,response,now);
+  assert.equal(await db.prepare('SELECT paid_access_activated_at FROM affiliate_acquisitions WHERE order_id=?').bind(order).first('paid_access_activated_at'),activated);
 });
 
 test('a provider refund in progress prevents a previously verified commission from being paid out', async t => {

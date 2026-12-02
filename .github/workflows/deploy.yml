@@ -172,6 +172,19 @@ jobs:
           npx wrangler d1 execute dagangos-affiliate-production --remote --json --command "SELECT (SELECT COUNT(*) FROM pragma_table_info('affiliate_acquisitions') WHERE name IN ('commission_version','paid_access_observed_at')) AS columns_ok, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('affiliate_refund_cases','affiliate_refund_case_events','affiliate_refund_inbox_checks')) AS tables_ok, (SELECT COUNT(*) FROM pragma_table_info('affiliate_payout_review_attestations') WHERE name='refund_inbox_verified') AS review_ok, (SELECT wait_days FROM affiliate_payout_policy WHERE id=1) AS wait_days" > v2-schema-check.json
           node -e "const x=require('./v2-schema-check.json')[0].results[0]; if(x.columns_ok!==2 || x.tables_ok!==3 || x.review_ok!==1 || x.wait_days<45) throw new Error('Affiliate v2 migration incomplete');"
 
+      - name: Apply affiliate activation timestamp migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ '${{ vars.AFFILIATE_D1_MIGRATIONS }}' != 'on' ]; then echo 'D1 migration access is required' >&2; exit 1; fi
+          npx wrangler d1 execute dagangos-affiliate-production --remote --json --command "SELECT COUNT(*) AS n FROM pragma_table_info('affiliate_acquisitions') WHERE name='paid_access_activated_at'" > activation-schema-check.json
+          if [ "$(node -p "require('./activation-schema-check.json')[0].results[0].n")" = 0 ]; then
+            npx wrangler d1 execute dagangos-affiliate-production --remote --yes --file migrations/0022_affiliate_activation_time.sql
+          fi
+          npx wrangler d1 execute dagangos-affiliate-production --remote --json --command "SELECT (SELECT COUNT(*) FROM pragma_table_info('affiliate_acquisitions') WHERE name='paid_access_activated_at') AS column_ok, (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='affiliate_paid_access_activation_immutable') AS trigger_ok" > activation-schema-check.json
+          node -e "const x=require('./activation-schema-check.json')[0].results[0]; if(x.column_ok!==1 || x.trigger_ok!==1) throw new Error('Affiliate activation timestamp migration incomplete');"
+
       - name: Deploy to Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:

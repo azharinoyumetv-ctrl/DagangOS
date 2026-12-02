@@ -18,7 +18,7 @@ export const availableSql = `
   COALESCE((SELECT SUM(entry.amount) FROM affiliate_ledger entry
     JOIN affiliate_acquisitions sale ON sale.order_id = entry.order_id
     WHERE entry.affiliate_id = a.id AND sale.paid_at IS NOT NULL
-      AND MAX(sale.paid_at, COALESCE(sale.paid_access_observed_at, '9999')) <= ?
+      AND MAX(sale.paid_at, COALESCE(sale.paid_access_activated_at, sale.paid_access_observed_at, '9999')) <= ?
       AND NOT EXISTS (SELECT 1 FROM affiliate_refund_cases r WHERE r.order_id=sale.order_id AND r.status='open')), 0)
   - COALESCE((SELECT SUM(p.amount) FROM affiliate_payouts p WHERE p.affiliate_id = a.id
     AND p.status IN ('proposed', 'approved', 'submitted', 'unknown', 'succeeded')), 0)`;
