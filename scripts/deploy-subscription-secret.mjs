@@ -13,6 +13,11 @@ if (process.env.RESEND_API_KEY) values.RESEND_API_KEY = process.env.RESEND_API_K
 if (process.env.AFFILIATE_BANK_KEY) values.AFFILIATE_BANK_KEY = process.env.AFFILIATE_BANK_KEY;
 if (process.env.AFFILIATE_XENDIT_KEY) values.AFFILIATE_XENDIT_KEY = process.env.AFFILIATE_XENDIT_KEY;
 if (process.env.AFFILIATE_ADMIN_TOKEN) values.AFFILIATE_ADMIN_TOKEN = process.env.AFFILIATE_ADMIN_TOKEN;
+// These identify the Access application; missing configuration keeps the owner dashboard closed.
+if (process.env.AFFILIATE_ACCESS_TEAM && process.env.AFFILIATE_ACCESS_AUD) {
+  values.AFFILIATE_ACCESS_TEAM = process.env.AFFILIATE_ACCESS_TEAM;
+  values.AFFILIATE_ACCESS_AUD = process.env.AFFILIATE_ACCESS_AUD;
+}
 for (const [name, value] of Object.entries(values)) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/dagangos-portal/secrets`, {
     method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

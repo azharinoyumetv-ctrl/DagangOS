@@ -206,6 +206,8 @@ jobs:
           AFFILIATE_BANK_KEY: ${{ secrets.AFFILIATE_BANK_KEY }}
           AFFILIATE_XENDIT_KEY: ${{ secrets.AFFILIATE_XENDIT_KEY }}
           AFFILIATE_ADMIN_TOKEN: ${{ secrets.AFFILIATE_ADMIN_TOKEN }}
+          AFFILIATE_ACCESS_TEAM: ${{ vars.AFFILIATE_ACCESS_TEAM }}
+          AFFILIATE_ACCESS_AUD: ${{ vars.AFFILIATE_ACCESS_AUD }}
         run: node scripts/deploy-subscription-secret.mjs
 
       - name: Apply owner-approved 14-day payout policy
