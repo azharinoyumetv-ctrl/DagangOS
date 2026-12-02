@@ -1,33 +1,25 @@
 # Affiliate payout operations
 
-> **Security and policy warning:** The DagangOS repository is public. Its Actions inputs and logs must not be treated as private: the existing payout workflow can reveal affiliate names, account-holder names, masked bank details, order references and case reasons. Do not run the workflow with sensitive details or rely on the older 14-day schedule described below. Use an authorized private operations channel and the current 45-day/Friday policy until this runbook and the review workflow are replaced.
+This repository is public. GitHub Actions inputs and logs are not an appropriate place for affiliate identities, bank details, order references, or case reasons. The former Actions review workflow is disabled and displays a notice only. Its existing historical runs are not removed by this change; assess their exposure separately.
 
+## Private payout review
 
-The payout queue is shared by Geraina and DapurOS. Approved payouts may be sent automatically on the scheduled date; unapproved proposals are never sent.
+Open the owner dashboard at `https://dagangos.com/admin/affiliate` using the authorized Cloudflare Access identity. Review the proposed payout, affiliate, amount, bank and masked account digits. Independently verify the affiliate's identity, ownership of the **exact** bank destination, and the customer refund inbox before confirming those checks and approving. A name and four digits alone do not prove ownership. Never attest to a check without evidence.
 
-The system creates a proposal when an active affiliate has an email-verified bank destination and at least Rp149,000 in commission from customer payments at least 14 days old. Email verification confirms control of the affiliate email; it does **not** verify identity or ownership of the bank account.
+Approval reserves a specific payout and bank snapshot; it is not confirmation that a transfer has been sent or succeeded. The scheduler rechecks eligibility, destination, settlement, refunds and disputes before processing. Bank changes, a refund, or an unresolved dispute can hold or invalidate a payout. Review the provider's final status before reporting payment as complete.
 
-## Review a proposal
+The dashboard's approval control requires a verified owner Access session and `AFFILIATE_OWNER_EMAIL` to match the signed identity. It remains disabled if that configuration is missing. Agent access is separate and read-only. Do not give the agent the operator credential or allow it to approve payouts.
 
-1. Open the private repository's **Actions → Review affiliate payouts** workflow.
-2. Choose **Run workflow**, select `list`, and open the completed run's **Review payout** log. It shows each payout ID, affiliate, amount, bank, account-holder name, last four digits, status, and review notes. The notes flag a changed destination, missing agreement, outstanding disputes, checks still needed, or an uncertain transfer. Access to the repository and its Actions logs should be limited to authorized reviewers.
-3. Verify the affiliate's identity and ownership of the exact destination independently, and check the commission and any unresolved disputes. The current affiliate agreement must have been accepted. To approve, run the workflow with `approve`, the exact payout ID, and both explicit verification attestations checked. To cancel, select `cancel`. The GitHub actor, review time, and attestations are recorded; do not claim verification based on email confirmation alone.
+## Refunds, disputes and cancellation
 
-The review log shows only the last four account digits. A matching name and four digits alone do not prove that the exact stored account is owned by the affiliate. The current workflow does not provide a secure full-account comparison or automated bank ownership check; resolve that verification through an independently verified process before checking the ownership attestation. Do not send full bank numbers or identity documents through GitHub Actions inputs or logs.
-
-Approval reserves that specific amount and bank snapshot. Changing the bank details or reversing enough commission prevents execution. A proposal or approved payout can be cancelled until processing starts. Review and cancellation events are retained in the audit history.
-
-An active or lost provider dispute holds the affiliate's payout. A won dispute can clear the dispute hold; payment evidence still needs a fresh settlement check. Use the workflow's `disputes` action to list unresolved cases. For a lost dispute, independently review the provider outcome, then use `release_dispute` to preserve the commission or `reverse_dispute` to reverse the entire commission. Both actions require the dispute ID and an audit reason. A later provider update reopens the hold for review. Do not reverse an entire commission for a partial chargeback unless that decision has actually been justified. The system never automatically accepts or challenges a provider dispute. A completed partial refund of an annual subscription preserves the original first-month commission; pending refunds and other exception cases remain held for review. A confirmed full refund or reversal reverses the commission.
+The dashboard currently displays open refund and dispute cases but does not decide them or cancel an approved payout. Authorized staff must handle these actions through a private, approved operations channel using the existing operator API. Do not submit case details through GitHub Actions. A lost dispute stays held pending an authorized decision; do not reverse a full commission for a partial chargeback without a justified decision. Log the actual evidence and reason in the private review record.
 
 ## Timing and uncertain outcomes
 
-Approved proposals are submitted on the 25th in Western Indonesia Time (UTC+7), subject to a recent successful settlement check for all underlying commissions. An affiliate may receive at most one successful payout in a calendar month; additional approved balances wait until a later month. Submission and provider status are reconciled periodically. Processing errors can delay payment.
+Use the current policy stored in `affiliate_payout_policy` and the published affiliate terms. The current program has a minimum Rp149,000 balance, at least 45 days of validation subject to the later applicable paid-access/refund boundary, and Friday processing from 09:00 WIB after review. The amount shown as available in the owner report can still be subject to holds and preflight checks.
 
-Before submission the scheduler rechecks each relevant invoice, transaction, refund and provider dispute list. A provider error or incomplete response leaves the payout approved and unsent for another attempt. Checks run in batches of up to 12 sales, approximately one batch per minute, and all evidence must be less than two hours old when the payout is claimed. For multi-batch payouts, the earliest checks therefore precede the final submission; this reduces but does not eliminate the window in which a provider status can change. Very large histories that cannot be checked within that window will remain on hold and need investigation.
+An `unknown` transfer status means the provider outcome is uncertain. Do not create a replacement payment. The scheduled reconciliation looks up the original provider reference; investigate with the provider if the result remains unresolved. Failed or reversed payouts must be reviewed under current rules before a later attempt.
 
-An `unknown` status means that the transfer request's outcome is uncertain. Do not create or send a replacement manually. The reconciliation job searches the provider by the original reference; if the result remains unknown, investigate with the provider before taking further action. `failed` and `reversed` outcomes release the reservation for a later reviewed proposal.
+## Testing
 
-## Current test evidence
-
-The local Worker integration exercises commission creation, proposal, authenticated review, scheduled execution, and status reconciliation using a simulated provider. A separate explicitly enabled test uses a development-mode provider credential for a test payout and reads the same payout by ID and reference. Neither test moves live funds.
-
+Exercise approvals, cancellation, refund and dispute holds, eligibility, provider retries and payout reconciliation with synthetic accounts and a test provider. Do not use a real payout as an end-to-end test. See `AFFILIATE-VERIFICATION-AGENT.md` for the full evidence checklist.
