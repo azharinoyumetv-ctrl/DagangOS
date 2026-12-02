@@ -1,16 +1,16 @@
 {
-  "version": "1.0.13",
-  "versionCode": 15,
+  "version": "1.0.14",
+  "versionCode": 16,
   "applicationId": "com.dagangos.dapuros",
-  "downloadUrl": "/downloads/dapuros/DapurOS-POS-1.0.13.apk",
-  "bytes": 19260502,
-  "sha256": "3cd403cf7acb2634bca5a00c26ea28c42728df0e4f6e20233483ad7398d0595a",
+  "downloadUrl": "/downloads/dapuros/DapurOS-POS-1.0.14.apk",
+  "bytes": 19261783,
+  "sha256": "b34475ec6543ec495f830b9802a899dad473083dc627f5fce4cc325bd88862c2",
   "minimumAndroid": "14.0",
   "minimumSdk": 34,
   "supportedAbis": [
     "arm64-v8a",
     "x86_64"
   ],
-  "verifiedAt": "2026-11-23T05:46:56.7840481Z",
+  "verifiedAt": "2026-12-02T12:22:43.246589+00:00",
   "signingCertificateSha256": "fced7b77d88c3477bd991d97e4a224567e775a633c2e16a280ad03991f2c914a"
 }
