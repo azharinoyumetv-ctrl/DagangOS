@@ -1582,7 +1582,7 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   const get=(path,auth=true)=>handleAffiliateOwner(new Request(`https://dagangos.com${path}`,{headers:auth?{'Cf-Access-Jwt-Assertion':token}:{}}),env);
   assert.equal((await get('/admin/affiliate',false)).status,403);
   assert.equal((await get('/admin/affiliate/api/report',false)).status,403);
-  const page=await get('/admin/affiliate');assert.equal(page.status,200);assert.equal(page.headers.get('Cache-Control'),'no-store, private');
+  const page=await get('/admin/affiliate');assert.equal(page.status,200);assert.equal(page.headers.get('Cache-Control'),'no-store, private');assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
   const html=await page.text();assert.match(html,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);assert.doesNotMatch(html,/<script>alert/);
   const report=await get('/admin/affiliate/api/report');assert.equal(report.status,200);assert.equal((await report.json()).summary.affiliates,1);
   const search=await handleAffiliateOwner(new Request('https://dagangos.com/admin/affiliate',{method:'POST',headers:{'Cf-Access-Jwt-Assertion':token,Origin:'https://dagangos.com','Content-Type':'application/x-www-form-urlencoded'},body:'q=does-not-exist'}),env);
