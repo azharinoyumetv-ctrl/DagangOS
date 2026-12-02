@@ -108,21 +108,23 @@ export async function handleAffiliateOwner(request,env) {
   if(!isAgent && url.pathname!==root && url.pathname!==`${root}/api/report` && url.pathname!==`${root}/payout-review`) return null;
   if(isAgent) {
     if(!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405,headers:{...safeHeaders,Allow:'GET, HEAD'}});
-    if(!env.AFFILIATE_AGENT_ACCESS_AUD || env.AFFILIATE_AGENT_ACCESS_AUD===env.AFFILIATE_ACCESS_AUD || !await verifyOwnerAccess(request,{...env,AFFILIATE_ACCESS_AUD:env.AFFILIATE_AGENT_ACCESS_AUD})) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+    const agentAudience=env.AFFILIATE_AGENT_ACCESS_AUD, agentClient=env.AFFILIATE_AGENT_ACCESS_CLIENT_ID;
+    if(!/^[a-f0-9]{64}$/.test(env.AFFILIATE_ACCESS_AUD||'') || !/^[a-f0-9]{64}$/.test(agentAudience||'') || agentAudience===env.AFFILIATE_ACCESS_AUD || !/^[a-f0-9]{32}\.access$/.test(agentClient||'')) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+    const agentClaims=await ownerAccessClaims(request,{...env,AFFILIATE_ACCESS_AUD:agentAudience});
+    if(!agentClaims || agentClaims.type!=='app' || agentClaims.sub!=='' || agentClaims.common_name!==agentClient || agentClaims.aud.includes(env.AFFILIATE_ACCESS_AUD)) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
     if(!env.AFFILIATE_DB) return new Response('Laporan belum tersedia.',{status:503,headers:safeHeaders});
     try {
       const params=new URLSearchParams(url.searchParams);params.delete('q');
       const data=await ownerReport(env.AFFILIATE_DB,params);
-      data.affiliates=data.affiliates.map(({name,...rest})=>rest);
-      data.payouts=data.payouts.map(({name,bank_code,last_four,...rest})=>rest);
-      return new Response(request.method==='HEAD'?null:JSON.stringify(data),{headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});
+      const output={generated_at:data.generated_at,policy:data.policy,summary:data.summary,filters:{product:data.filters.product,period:data.filters.period,page:data.filters.page},pagination:data.pagination,products:data.products,affiliates:data.affiliates.map(a=>({id:a.id,active:a.active,visits:a.visits,signups:a.signups,paid_orders:a.paid_orders,net_commission:a.net_commission})),payouts:data.payouts.map(p=>({id:p.id,amount:p.amount,status:p.status,created_at:p.created_at})),cases:data.cases.map(c=>({type:c.type,status:c.status,order_id:c.order_id,product_id:c.product_id,at:c.at})),limitations:{payouts_and_cases:'maximum 50 each; may be truncated',snapshot_consistency:'pages may change between requests'}};
+      return new Response(request.method==='HEAD'?null:JSON.stringify(output),{headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});
     } catch { return new Response('Laporan belum tersedia.',{status:503,headers:safeHeaders}); }
   }
   const isApi=url.pathname.endsWith('/api/report');
   const isReview=url.pathname.endsWith('/payout-review');
   if(isReview ? request.method!=='POST' : !['GET','HEAD'].includes(request.method) && !(request.method==='POST' && !isApi)) return new Response('Method not allowed',{status:405,headers:{...safeHeaders,Allow:isReview?'POST':isApi?'GET, HEAD':'GET, HEAD, POST'}});
   const claims=await ownerAccessClaims(request,env);
-  if(!claims) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+  if(!claims || claims.common_name || (env.AFFILIATE_AGENT_ACCESS_AUD && claims.aud.includes(env.AFFILIATE_AGENT_ACCESS_AUD))) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
   if(!env.AFFILIATE_DB) return new Response('Dasbor belum tersedia.',{status:503,headers:safeHeaders});
   try {
     let params=new URLSearchParams(url.searchParams);

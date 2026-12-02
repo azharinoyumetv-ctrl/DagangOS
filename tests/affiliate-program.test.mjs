@@ -1577,10 +1577,10 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   const issue=async claims=>{const second=enc({iss:team,aud:[aud],exp:Math.floor(Date.now()/1000)+60,...claims});
     const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(`${first}.${second}`));
     return `${first}.${second}.${Buffer.from(signature).toString('base64url')}`;};
-  const token=await issue({email:'owner@example.test'}), agentAud='c'.repeat(64), agentToken=await issue({aud:[agentAud],email:'service@example.test'});
+  const token=await issue({email:'owner@example.test'}), agentAud='c'.repeat(64), agentClient='d'.repeat(32)+'.access', agentToken=await issue({type:'app',sub:'',common_name:agentClient,aud:[agentAud]});
   const original=globalThis.fetch;globalThis.fetch=async url=>{assert.equal(url,`${team}/cdn-cgi/access/certs`);return Response.json({keys:[jwk]});};
   t.after(()=>{globalThis.fetch=original;});
-  const env={AFFILIATE_DB:db,AFFILIATE_ACCESS_TEAM:team,AFFILIATE_ACCESS_AUD:aud,AFFILIATE_AGENT_ACCESS_AUD:agentAud,AFFILIATE_OWNER_EMAIL:'owner@example.test'};
+  const env={AFFILIATE_DB:db,AFFILIATE_ACCESS_TEAM:team,AFFILIATE_ACCESS_AUD:aud,AFFILIATE_AGENT_ACCESS_AUD:agentAud,AFFILIATE_AGENT_ACCESS_CLIENT_ID:agentClient,AFFILIATE_OWNER_EMAIL:'owner@example.test'};
   const get=(path,auth=true)=>handleAffiliateOwner(new Request(`https://dagangos.com${path}`,{headers:auth?{'Cf-Access-Jwt-Assertion':token}:{}}),env);
   assert.equal((await get('/admin/affiliate',false)).status,403);
   assert.equal((await get('/admin/affiliate/api/report',false)).status,403);
@@ -1594,9 +1594,12 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   const agentGet=async(auth,method='GET')=>handleAffiliateOwner(new Request('https://dagangos.com/api/affiliate/agent/report',{method,headers:auth?{'Cf-Access-Jwt-Assertion':auth}:{}}),env);
   assert.equal((await agentGet()).status,403);
   assert.equal((await agentGet(token)).status,403);
+  assert.equal((await agentGet(await issue({type:'app',sub:'',common_name:'e'.repeat(32)+'.access',aud:[agentAud]}))).status,403);
+  assert.equal((await agentGet(await issue({type:'app',sub:'',common_name:agentClient,aud:[agentAud,aud]}))).status,403);
   assert.equal((await agentGet(agentToken,'POST')).status,405);
   const machine=await agentGet(agentToken);assert.equal(machine.status,200);
-  assert.equal('name' in (await machine.json()).affiliates[0],false);
+  const machineReport=await machine.json();
+  assert.deepEqual(Object.keys(machineReport.affiliates[0]).sort(),['active','id','net_commission','paid_orders','signups','visits']);
   assert.equal((await handleAffiliateOwner(new Request('https://dagangos.com/admin/affiliate',{headers:{'Cf-Access-Jwt-Assertion':agentToken}}),env)).status,403);
   const review=async(auth,origin,body)=>handleAffiliateOwner(new Request('https://dagangos.com/admin/affiliate/payout-review',{method:'POST',headers:{'Cf-Access-Jwt-Assertion':auth,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body}),env);
   const checks='action=approve&id=11111111-1111-4111-8111-111111111111&identity=yes&bank=yes&refund=yes';
@@ -1616,6 +1619,8 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   await db.prepare(`INSERT INTO affiliate_acquisitions (order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state,paid_at,paid_access_observed_at) VALUES (?,?,'geraina',?,?,?,'pilot','starter','monthly',149000,149000,134100,?,'settled',?,?)`).bind(order,order,ownerId,storeId,affiliate,now,paid,paid).run();
   await db.prepare("INSERT INTO affiliate_ledger (order_id,affiliate_id,product_id,kind,amount,recorded_at) VALUES (?,?,'geraina','commission',149000,?)").bind(order,affiliate,now).run();
   const payoutId=await proposeAffiliatePayout(db,affiliate,now);assert.ok(payoutId);
+  const agentPayouts=(await (await agentGet(agentToken)).json()).payouts;
+  assert.deepEqual(Object.keys(agentPayouts[0]).sort(),['amount','created_at','id','status']);
   const detail=await review(token,'https://dagangos.com',`action=details&id=${payoutId}`);
   assert.equal(detail.status,200);assert.equal(detail.headers.get('Cache-Control'),'no-store, private');
   assert.match(await detail.text(),/Synthetic Holder[\s\S]*1234561234/);

@@ -210,6 +210,7 @@ jobs:
           AFFILIATE_ACCESS_AUD: ${{ vars.AFFILIATE_ACCESS_AUD }}
           AFFILIATE_OWNER_EMAIL: ${{ vars.AFFILIATE_OWNER_EMAIL }}
           AFFILIATE_AGENT_ACCESS_AUD: ${{ vars.AFFILIATE_AGENT_ACCESS_AUD }}
+          AFFILIATE_AGENT_ACCESS_CLIENT_ID: ${{ vars.AFFILIATE_AGENT_ACCESS_CLIENT_ID }}
         run: node scripts/deploy-subscription-secret.mjs
 
       - name: Apply owner-approved 14-day payout policy

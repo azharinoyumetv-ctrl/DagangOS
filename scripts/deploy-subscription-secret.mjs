@@ -20,6 +20,7 @@ if (process.env.AFFILIATE_ACCESS_TEAM && process.env.AFFILIATE_ACCESS_AUD) {
 }
 if (process.env.AFFILIATE_OWNER_EMAIL) values.AFFILIATE_OWNER_EMAIL = process.env.AFFILIATE_OWNER_EMAIL;
 if (process.env.AFFILIATE_AGENT_ACCESS_AUD) values.AFFILIATE_AGENT_ACCESS_AUD = process.env.AFFILIATE_AGENT_ACCESS_AUD;
+if (process.env.AFFILIATE_AGENT_ACCESS_CLIENT_ID) values.AFFILIATE_AGENT_ACCESS_CLIENT_ID = process.env.AFFILIATE_AGENT_ACCESS_CLIENT_ID;
 for (const [name, value] of Object.entries(values)) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/dagangos-portal/secrets`, {
     method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
