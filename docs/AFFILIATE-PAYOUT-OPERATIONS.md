@@ -12,7 +12,9 @@ The dashboard's approval control requires a verified owner Access session and `A
 
 ## Refunds, disputes and cancellation
 
-The dashboard currently displays open refund and dispute cases but does not decide them or cancel an approved payout. Authorized staff must handle these actions through a private, approved operations channel using the existing operator API. Do not submit case details through GitHub Actions. A lost dispute stays held pending an authorized decision; do not reverse a full commission for a partial chargeback without a justified decision. Log the actual evidence and reason in the private review record.
+The owner can cancel a proposed or approved payout from its private review page before processing starts. Cancellation applies to that proposal only: the scheduler may create a new proposal if the balance remains eligible, and that new proposal requires review and approval. Cancellation and approval are recorded in the review history. Once a payout has entered processing, investigate its provider status instead of submitting a replacement.
+
+The dashboard displays open refund and dispute cases but does not decide them. Authorized staff must handle these decisions through a private, approved operations channel using the existing operator API. Do not submit case details through GitHub Actions. A lost dispute stays held pending an authorized decision; do not reverse a full commission for a partial chargeback without a justified decision. Log the actual evidence and reason in the private review record.
 
 ## Timing and uncertain outcomes
 
