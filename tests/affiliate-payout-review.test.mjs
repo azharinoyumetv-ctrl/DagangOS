@@ -36,7 +36,7 @@ async function setup(t, withAgreement = true) {
   t.after(async () => { await worker.dispose(); if (dirname(resolve(state)) === stateRoot) await rm(state, {recursive: true, force: true}); });
   const db = await worker.getD1Database('DB');
   for (const file of ['0001_affiliate_program.sql','0002_affiliate_attributions.sql','0003_affiliate_payout_policy.sql',
-    '0004_affiliate_enrollment.sql','0005_affiliate_reconciliation.sql','0006_affiliate_bank_details.sql','0007_affiliate_payout_review.sql','0008_affiliate_payout_review_audit.sql','0009_affiliate_payout_month.sql','0010_affiliate_payout_completion.sql','0011_affiliate_code_registry.sql','0012_affiliate_review_attestations.sql','0013_affiliate_disputes.sql','0014_affiliate_wait_14_days.sql','0015_affiliate_agreements.sql','0016_affiliate_email_signals.sql','0017_affiliate_payout_preflight.sql','0021_affiliate_commission_v2.sql','0022_affiliate_activation_time.sql']) {
+    '0004_affiliate_enrollment.sql','0005_affiliate_reconciliation.sql','0006_affiliate_bank_details.sql','0007_affiliate_payout_review.sql','0008_affiliate_payout_review_audit.sql','0009_affiliate_payout_month.sql','0010_affiliate_payout_completion.sql','0011_affiliate_code_registry.sql','0012_affiliate_review_attestations.sql','0013_affiliate_disputes.sql','0014_affiliate_wait_14_days.sql','0015_affiliate_agreements.sql','0016_affiliate_email_signals.sql','0017_affiliate_payout_preflight.sql','0018_subscription_payment_sessions.sql','0021_affiliate_commission_v2.sql','0022_affiliate_activation_time.sql']) {
     const sql = await readFile(`migrations/${file}`, 'utf8');
     await db.exec(sql.replace(/^--.*$/gm, '').trim().replace(/;\n\n/g, ';\u0000').replace(/\n/g, ' ').replace(/\u0000/g, '\n'));
   }
@@ -50,8 +50,7 @@ async function setup(t, withAgreement = true) {
   return db;
 }
 
-async function commission(db, number, amount, paidAt, product = 'geraina') {
-  const order = `order-${number}`;
+async function commission(db, number, amount, paidAt, product = 'geraina', order = `order-${number}`) {
   await db.prepare(`INSERT INTO affiliate_acquisitions (order_id, scope_key, product_id, owner_id, store_id,
     affiliate_id, policy_version, tier, period, list_amount, monthly_amount, charged_amount, quote_expires, state, paid_at, paid_access_observed_at)
     VALUES (?, ?, ?, ?, ?, ?, 'policy', 'starter', 'monthly', 149000, 149000, 134100, ?, 'settled', ?, ?)`)
@@ -192,8 +191,11 @@ test('opt-in fresh payout preflight reads settled sandbox payments and disputes'
       VALUES (?,?,?,?,?,?,'pilot','starter','monthly',?,?,?,?, 'requested')`).bind(order,order,product,order,order,affiliateId,list,list,paid,Date.now()).run();
     await observeAcquisition(db,await db.prepare('SELECT * FROM affiliate_acquisitions WHERE order_id=?').bind(order).first(),invoice,matching[0]);
   }
-  const future=Date.now()+16*day;
-  await db.prepare('UPDATE affiliate_payout_policy SET minimum_idr=1 WHERE id=1').run();
+  // These provider invoices have no product activation record: use a simulated
+  // observation only in this isolated D1 fixture and advance the test clock.
+  await db.prepare('UPDATE affiliate_acquisitions SET paid_access_observed_at=paid_at WHERE paid_access_observed_at IS NULL').run();
+  const future=Date.now()+46*day;
+  await db.prepare('UPDATE affiliate_payout_policy SET minimum_idr=1, wait_days=45 WHERE id=1').run();
   const id=await proposeAffiliatePayout(db,affiliateId,future);
   assert.ok(id);
   assert.equal(await reviewAffiliatePayout(db,id,'owner','approve',future,{identityVerified:true,bankOwnershipVerified:true,refundInboxVerified:true}),true);
@@ -412,8 +414,16 @@ test('a payout completed in a later Friday cycle blocks another payout in that c
 test('opt-in Xendit development-mode payout from local review through provider read-back', { skip: process.env.AFFILIATE_SANDBOX_E2E !== '1' }, async t => {
   const sandboxKey = process.env.XENDIT_API_SANDBOX || '';
   if (!sandboxKey.startsWith('xnd_development_')) throw new Error('A development-mode credential is required');
+  const { reference: order } = JSON.parse(await readFile('tmp/affiliate-sandbox-invoice-va-geraina.json', 'utf8'));
+  const invoice = await findInvoice({XENDIT_SECRET_KEY:sandboxKey}, order);
+  assert.equal(invoice.status, 'SETTLED');
+  const simulatedFriday = now + 70 * day;
+  const originalNow = Date.now;
+  Date.now = () => simulatedFriday;
+  t.after(() => { Date.now = originalNow; });
   const db = await setup(t);
-  await commission(db, 1, 149000, now - 31 * day, 'geraina');
+  await db.prepare('UPDATE affiliate_payout_policy SET wait_days=45 WHERE id=1').run();
+  await commission(db, 1, 149000, Date.parse(invoice.paid_at), 'geraina', order);
   const key = new Uint8Array(32), iv = new Uint8Array(12);
   const cipher = await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:new TextEncoder().encode(affiliateId)},
     await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']),
@@ -421,11 +431,11 @@ test('opt-in Xendit development-mode payout from local review through provider r
   await db.prepare('UPDATE affiliate_bank_destinations SET encrypted_details = ?, nonce = ? WHERE affiliate_id = ?')
     .bind(Buffer.from(cipher).toString('hex'), Buffer.from(iv).toString('hex'), affiliateId).run();
   const env = {AFFILIATE_DB:db, AFFILIATE_PAYOUT_REVIEW:'on', AFFILIATE_PAYOUTS:'on',
-    AFFILIATE_BANK_KEY:Buffer.from(key).toString('base64'), AFFILIATE_XENDIT_KEY:sandboxKey};
-  assert.equal((await runAffiliatePayoutBatch({...env, AFFILIATE_PAYOUTS:'off'}, now)).prepared, 1);
+    AFFILIATE_BANK_KEY:Buffer.from(key).toString('base64'), AFFILIATE_XENDIT_KEY:sandboxKey, XENDIT_SECRET_KEY:sandboxKey};
+  assert.equal((await runAffiliatePayoutBatch({...env, AFFILIATE_PAYOUTS:'off'}, simulatedFriday)).prepared, 1);
   const id = await db.prepare("SELECT id FROM affiliate_payouts WHERE status = 'proposed'").first('id');
-  assert.equal(await reviewAffiliatePayout(db, id, 'sandbox-reviewer', 'approve', now,{identityVerified:true,bankOwnershipVerified:true,refundInboxVerified:true}), true);
-  const result = await runAffiliatePayoutBatch(env, now);
+  assert.equal(await reviewAffiliatePayout(db, id, 'sandbox-reviewer', 'approve', simulatedFriday,{identityVerified:true,bankOwnershipVerified:true,refundInboxVerified:true}), true);
+  const result = await runAffiliatePayoutBatch(env, simulatedFriday);
   assert.equal(result.executed, 1);
   assert.equal(result.failed, 0);
   const row = await db.prepare('SELECT * FROM affiliate_payouts WHERE id = ?').bind(id).first();
