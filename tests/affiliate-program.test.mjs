@@ -1555,6 +1555,9 @@ test('owner access requires a signed, unexpired Cloudflare assertion for the con
   const request=value=>new Request('https://dagangos.com/admin/affiliate',{headers:value?{'Cf-Access-Jwt-Assertion':value}:{}});
   const keys=async()=>Response.json({keys:[jwk]});const env={AFFILIATE_ACCESS_TEAM:team,AFFILIATE_ACCESS_AUD:aud};
   assert.equal(await verifyOwnerAccess(request(await token({})),env,keys,now),true);
+  assert.equal(await verifyOwnerAccess(request(await token({aud})),env,keys,now),true);
+  assert.equal(await verifyOwnerAccess(request(await token({aud:`${aud}extra`})),env,keys,now),false);
+  assert.equal(await verifyOwnerAccess(request(await token({aud:[aud,42]})),env,keys,now),false);
   assert.equal(await verifyOwnerAccess(request(),env,keys,now),false);
   assert.equal(await verifyOwnerAccess(request(await token({aud:['wrong']})),env,keys,now),false);
   assert.equal(await verifyOwnerAccess(request(await token({iss:'https://other.cloudflareaccess.com'})),env,keys,now),false);
@@ -1597,6 +1600,7 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   assert.equal((await agentGet(await issue({type:'app',sub:'',common_name:'e'.repeat(32)+'.access',aud:[agentAud]}))).status,403);
   assert.equal((await agentGet(await issue({type:'app',sub:'',common_name:agentClient,aud:[agentAud,aud]}))).status,403);
   assert.equal((await agentGet(agentToken,'POST')).status,405);
+  assert.equal((await agentGet(await issue({type:'app',sub:'',common_name:agentClient,aud:agentAud}))).status,200);
   const machine=await agentGet(agentToken);assert.equal(machine.status,200);
   const machineReport=await machine.json();
   assert.deepEqual(Object.keys(machineReport.affiliates[0]).sort(),['active','id','net_commission','paid_orders','signups','visits']);
