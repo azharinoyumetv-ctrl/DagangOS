@@ -22,7 +22,8 @@ export async function ownerAccessClaims(request,env,fetchKeys=fetch,now=Date.now
   try {
     const header=JSON.parse(new TextDecoder().decode(decodeBase64(parts[0])));
     const claims=JSON.parse(new TextDecoder().decode(decodeBase64(parts[1])));
-    if(header.alg!=='RS256'||typeof header.kid!=='string'||!header.kid || claims.iss!==team || !Array.isArray(claims.aud) || !claims.aud.includes(audience)
+    const audiences=typeof claims.aud==='string' ? [claims.aud] : claims.aud;
+    if(header.alg!=='RS256'||typeof header.kid!=='string'||!header.kid || claims.iss!==team || !Array.isArray(audiences) || !audiences.every(a=>typeof a==='string') || !audiences.includes(audience)
       || !Number.isFinite(claims.exp) || claims.exp<=now/1000 || (claims.nbf!==undefined && (!Number.isFinite(claims.nbf)||claims.nbf>now/1000))) return false;
     const response=await fetchKeys(`${team}/cdn-cgi/access/certs`,{signal:AbortSignal.timeout(5000)});
     if(!response.ok) return false;
@@ -30,7 +31,7 @@ export async function ownerAccessClaims(request,env,fetchKeys=fetch,now=Date.now
     const jwk=Array.isArray(jwks.keys) && jwks.keys.find(k=>k.kid===header.kid && k.kty==='RSA' && (!k.alg||k.alg==='RS256') && (!k.use||k.use==='sig'));
     if(!jwk) return false;
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decodeBase64(parts[2]),new TextEncoder().encode(`${parts[0]}.${parts[1]}`)) ? claims : false;
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decodeBase64(parts[2]),new TextEncoder().encode(`${parts[0]}.${parts[1]}`)) ? {...claims,aud:audiences} : false;
   } catch { return false; }
 }
 export async function verifyOwnerAccess(request,env,fetchKeys=fetch,now=Date.now()) {
