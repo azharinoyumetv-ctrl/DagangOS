@@ -1,4 +1,5 @@
-import { availableSql } from './affiliate-payout-review.js';
+import { availableSql, reviewAffiliatePayout } from './affiliate-payout-review.js';
+import { decryptDestination } from './affiliate-payout-execute.js';
 
 const root='/admin/affiliate';
 const safeHeaders={'Cache-Control':'no-store, private','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
@@ -12,7 +13,7 @@ function decodeBase64(value) {
 
 // Trust only Cloudflare Access assertions signed for this application. Never
 // trust the email header, a decoded-only JWT, or a key URL from the token.
-export async function verifyOwnerAccess(request,env,fetchKeys=fetch,now=Date.now()) {
+export async function ownerAccessClaims(request,env,fetchKeys=fetch,now=Date.now()) {
   const team=env.AFFILIATE_ACCESS_TEAM, audience=env.AFFILIATE_ACCESS_AUD;
   if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(team||'') || !/^[a-f0-9]{64}$/.test(audience||'')) return false;
   const token=request.headers.get('Cf-Access-Jwt-Assertion')||'';
@@ -29,8 +30,11 @@ export async function verifyOwnerAccess(request,env,fetchKeys=fetch,now=Date.now
     const jwk=Array.isArray(jwks.keys) && jwks.keys.find(k=>k.kid===header.kid && k.kty==='RSA' && (!k.alg||k.alg==='RS256') && (!k.use||k.use==='sig'));
     if(!jwk) return false;
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decodeBase64(parts[2]),new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decodeBase64(parts[2]),new TextEncoder().encode(`${parts[0]}.${parts[1]}`)) ? claims : false;
   } catch { return false; }
+}
+export async function verifyOwnerAccess(request,env,fetchKeys=fetch,now=Date.now()) {
+  return Boolean(await ownerAccessClaims(request,env,fetchKeys,now));
 }
 
 export async function ownerReport(db,params=new URLSearchParams(),now=Date.now()) {
@@ -86,7 +90,7 @@ export async function ownerReport(db,params=new URLSearchParams(),now=Date.now()
 export function renderOwnerDashboard(report) {
   const {summary:s,filters:f,pagination:p}=report;
   const rows=report.affiliates.map(a=>`<tr><td><strong>${escape(a.name)}</strong><small>${escape(a.code)} · ${a.active?'Aktif':'Tidak aktif'}</small></td><td>${a.visits}</td><td>${a.signups}</td><td>${a.paid_orders}</td><td>${escape(rupiah(a.net_commission))}</td><td>${escape(rupiah(a.available_balance))}</td><td>${escape(rupiah(a.paid_out))}</td><td>${a.identity_verified?'Terverifikasi':'Perlu dicek'} · ${a.bank_on_file?'Rekening ada':'Belum ada rekening'}</td></tr>`).join('');
-  const payouts=report.payouts.map(p=>`<tr><td>${escape(p.name)}<small>${escape(p.code)}</small></td><td>${escape(rupiah(p.amount))}</td><td>${escape(p.status)}</td><td>${escape(p.bank_code)} ···· ${escape(p.last_four)}</td><td><code>${escape(p.id)}</code></td></tr>`).join('');
+  const payouts=report.payouts.map(p=>`<tr><td>${escape(p.name)}<small>${escape(p.code)}</small></td><td>${escape(rupiah(p.amount))}</td><td>${escape(p.status)}</td><td>${escape(p.bank_code)} ···· ${escape(p.last_four)}</td><td><code>${escape(p.id)}</code>${['proposed','approved'].includes(p.status)?`<form method="post" action="${root}/payout-review"><input type="hidden" name="id" value="${escape(p.id)}"><button name="action" value="details">Periksa pembayaran</button></form>`:''}</td></tr>`).join('');
   const cases=report.cases.map(c=>`<tr><td>${escape(c.type)}</td><td>${escape(c.status)}</td><td>${escape(c.affiliate_code||'—')}</td><td>${escape(c.product_id)}</td><td><code>${escape(c.order_id)}</code></td></tr>`).join('');
   const product=report.products.map(p=>`<div class="product"><strong>${escape(p.name)}</strong><span>${p.signups} pendaftaran · ${p.paid_orders} pembelian</span><b>${escape(rupiah(p.net_commission))}</b></div>`).join('');
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dasbor pemilik afiliasi · DagangOS</title><style>
@@ -100,10 +104,27 @@ export function renderOwnerDashboard(report) {
 
 export async function handleAffiliateOwner(request,env) {
   const url=new URL(request.url);
-  if(url.pathname!==root && url.pathname!==`${root}/api/report`) return null;
+  const isAgent=url.pathname==='/api/affiliate/agent/report';
+  if(!isAgent && url.pathname!==root && url.pathname!==`${root}/api/report` && url.pathname!==`${root}/payout-review`) return null;
+  if(isAgent) {
+    if(!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405,headers:{...safeHeaders,Allow:'GET, HEAD'}});
+    const agentAudience=env.AFFILIATE_AGENT_ACCESS_AUD, agentClient=env.AFFILIATE_AGENT_ACCESS_CLIENT_ID;
+    if(!/^[a-f0-9]{64}$/.test(env.AFFILIATE_ACCESS_AUD||'') || !/^[a-f0-9]{64}$/.test(agentAudience||'') || agentAudience===env.AFFILIATE_ACCESS_AUD || !/^[a-f0-9]{32}\.access$/.test(agentClient||'')) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+    const agentClaims=await ownerAccessClaims(request,{...env,AFFILIATE_ACCESS_AUD:agentAudience});
+    if(!agentClaims || agentClaims.type!=='app' || agentClaims.sub!=='' || agentClaims.common_name!==agentClient || agentClaims.aud.includes(env.AFFILIATE_ACCESS_AUD)) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+    if(!env.AFFILIATE_DB) return new Response('Laporan belum tersedia.',{status:503,headers:safeHeaders});
+    try {
+      const params=new URLSearchParams(url.searchParams);params.delete('q');
+      const data=await ownerReport(env.AFFILIATE_DB,params);
+      const output={generated_at:data.generated_at,policy:data.policy,summary:data.summary,filters:{product:data.filters.product,period:data.filters.period,page:data.filters.page},pagination:data.pagination,products:data.products,affiliates:data.affiliates.map(a=>({id:a.id,active:a.active,visits:a.visits,signups:a.signups,paid_orders:a.paid_orders,net_commission:a.net_commission})),payouts:data.payouts.map(p=>({id:p.id,amount:p.amount,status:p.status,created_at:p.created_at})),cases:data.cases.map(c=>({type:c.type,status:c.status,order_id:c.order_id,product_id:c.product_id,at:c.at})),limitations:{payouts_and_cases:'maximum 50 each; may be truncated',snapshot_consistency:'pages may change between requests'}};
+      return new Response(request.method==='HEAD'?null:JSON.stringify(output),{headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});
+    } catch { return new Response('Laporan belum tersedia.',{status:503,headers:safeHeaders}); }
+  }
   const isApi=url.pathname.endsWith('/api/report');
-  if(!['GET','HEAD'].includes(request.method) && !(request.method==='POST' && !isApi)) return new Response('Method not allowed',{status:405,headers:{...safeHeaders,Allow:isApi?'GET, HEAD':'GET, HEAD, POST'}});
-  if(!await verifyOwnerAccess(request,env)) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
+  const isReview=url.pathname.endsWith('/payout-review');
+  if(isReview ? request.method!=='POST' : !['GET','HEAD'].includes(request.method) && !(request.method==='POST' && !isApi)) return new Response('Method not allowed',{status:405,headers:{...safeHeaders,Allow:isReview?'POST':isApi?'GET, HEAD':'GET, HEAD, POST'}});
+  const claims=await ownerAccessClaims(request,env);
+  if(!claims || claims.common_name || (env.AFFILIATE_AGENT_ACCESS_AUD && claims.aud.includes(env.AFFILIATE_AGENT_ACCESS_AUD))) return new Response('Akses tidak tersedia atau tidak diizinkan.',{status:403,headers:safeHeaders});
   if(!env.AFFILIATE_DB) return new Response('Dasbor belum tersedia.',{status:503,headers:safeHeaders});
   try {
     let params=new URLSearchParams(url.searchParams);
@@ -113,6 +134,32 @@ export async function handleAffiliateOwner(request,env) {
       const body=await request.text();
       if(body.length>4096) return new Response('Permintaan terlalu besar.',{status:413,headers:safeHeaders});
       params=new URLSearchParams(body);
+      if(isReview) {
+        const owner=(env.AFFILIATE_OWNER_EMAIL||'').toLowerCase();
+        if(!owner || typeof claims.email!=='string' || claims.email.toLowerCase()!==owner || claims.common_name || claims.service_token_id) return new Response('Persetujuan hanya untuk pemilik.',{status:403,headers:safeHeaders});
+        const payoutId=params.get('id');
+        if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(payoutId||'')) return new Response('Permintaan tidak valid.',{status:400,headers:safeHeaders});
+        if(params.get('action')==='details') {
+          if(!env.AFFILIATE_BANK_KEY) return new Response('Rincian pembayaran belum tersedia.',{status:503,headers:safeHeaders});
+          const payout=await env.AFFILIATE_DB.prepare("SELECT p.*,a.name,a.code FROM affiliate_payouts p JOIN affiliates a ON a.id=p.affiliate_id WHERE p.id=? AND p.status IN ('proposed','approved')").bind(payoutId).first();
+          if(!payout) return new Response('Pembayaran tidak ditemukan atau telah berubah.',{status:409,headers:safeHeaders});
+          const destination=await decryptDestination(env.AFFILIATE_BANK_KEY,payout);
+          const approveForm=payout.status==='proposed'?`<p>Pastikan identitas, kepemilikan rekening yang lengkap ini, dan kotak masuk refund diperiksa secara independen. Persetujuan tidak berarti transfer sudah berhasil.</p><form method="post" action="${root}/payout-review"><input type="hidden" name="id" value="${escape(payout.id)}"><label><input type="checkbox" name="identity" value="yes" required> Identitas diperiksa</label><label><input type="checkbox" name="bank" value="yes" required> Kepemilikan rekening ini diperiksa</label><label><input type="checkbox" name="refund" value="yes" required> Permintaan refund diperiksa</label><button name="action" value="approve">Setujui untuk diproses</button></form>`:'<p>Pembayaran telah disetujui dan masih dapat dibatalkan sebelum diproses.</p>';
+          const html=`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Periksa pembayaran · DagangOS</title><style>body{font:16px system-ui;background:#071020;color:#eaf0ff;max-width:650px;margin:48px auto;padding:0 20px}a{color:#9db9ff}section{background:#101d32;border:1px solid #2a3b55;border-radius:16px;padding:24px}label{display:block;margin:16px 0}button{background:#5269e9;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer}p{line-height:1.6}code{overflow-wrap:anywhere}</style></head><body><a href="${root}#review">← Kembali ke dasbor</a><h1>Periksa pembayaran</h1><section><p><strong>${escape(payout.name)}</strong> · ${escape(payout.code)}</p><p>Jumlah: <strong>${escape(rupiah(payout.amount))}</strong></p><p>Rekening tujuan: ${escape(payout.bank_code)}<br>Nama: ${escape(destination.accountName)}<br>Nomor: <code>${escape(destination.accountNumber)}</code></p>${approveForm}<form method="post" action="${root}/payout-review"><input type="hidden" name="id" value="${escape(payout.id)}"><p>Pembatalan hanya berlaku untuk usulan ini. Usulan baru dapat dibuat otomatis jika saldo masih memenuhi syarat; usulan baru tetap memerlukan peninjauan dan persetujuan.</p><label><input type="checkbox" name="cancel_confirm" value="yes" required> Saya ingin membatalkan pembayaran ini sebelum diproses</label><button name="action" value="cancel">Batalkan pembayaran</button></form></section></body></html>`;
+          return new Response(html,{headers:{...safeHeaders,'Content-Type':'text/html; charset=utf-8'}});
+        }
+        if(params.get('action')==='cancel') {
+          if(params.get('cancel_confirm')!=='yes') return new Response('Konfirmasi pembatalan diperlukan.',{status:400,headers:safeHeaders});
+          const cancelled=await reviewAffiliatePayout(env.AFFILIATE_DB,payoutId,owner,'cancel',Date.now());
+          if(!cancelled) return new Response('Pembayaran berubah atau sudah diproses.',{status:409,headers:safeHeaders});
+          return new Response(null,{status:303,headers:{...safeHeaders,Location:`${root}#review`}});
+        }
+        if(params.get('action')!=='approve' || params.get('identity')!=='yes' || params.get('bank')!=='yes' || params.get('refund')!=='yes') return new Response('Pemeriksaan belum lengkap.',{status:400,headers:safeHeaders});
+        const checks={identityVerified:true,bankOwnershipVerified:true,refundInboxVerified:true};
+        const approved=await reviewAffiliatePayout(env.AFFILIATE_DB,params.get('id'),owner,'approve',Date.now(),checks);
+        if(!approved) return new Response('Pembayaran berubah atau belum memenuhi syarat.',{status:409,headers:safeHeaders});
+        return new Response(null,{status:303,headers:{...safeHeaders,Location:`${root}#review`}});
+      }
     }
     const report=await ownerReport(env.AFFILIATE_DB,params);
     return new Response(request.method==='HEAD'?null:isApi?JSON.stringify(report):renderOwnerDashboard(report),{headers:{...safeHeaders,'Content-Type':isApi?'application/json; charset=utf-8':'text/html; charset=utf-8'}});
