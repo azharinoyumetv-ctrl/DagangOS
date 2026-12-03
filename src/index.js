@@ -4,7 +4,7 @@ import { runAffiliatePayoutBatch } from './affiliate-payout-scheduler.js';
 import { portalPage } from './portal-pages.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
-import { readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
+import { publicAffiliateReply, readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
 import { handleAffiliateOwner } from './affiliate-owner.js';
 
 function injectPublicSupport(body) {
@@ -243,6 +243,8 @@ export default {
 
         if (injectionRequest) {
           localReply = `Saya hanya dapat membantu dengan informasi publik ${scope.name}. Silakan tanyakan fitur, paket, akses akun, atau cara memulai.`;
+        } else if (publicAffiliateReply(message)) {
+          localReply = publicAffiliateReply(message);
         } else if (scopeId === 'geraina') {
           if (/(dapuros|restoran|kds|laundryos|autocareos|salonos|dagangos web|wmp)/i.test(message)) {
             localReply = `Chat ini khusus Geraina POS. Untuk produk DagangOS lainnya, buka ${officialLinks.dagangos.products}`;
