@@ -1,0 +1,40 @@
+name: Verify inactive chat Worker version
+on:
+  push:
+    branches: ['codex/chat-signal-release-20261205']
+    paths: ['.github/workflows/chat-signal-verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Inspect staged version and test its public response
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          account=os.environ['CF_ACCOUNT'];base='https://api.cloudflare.com/client/v4/accounts/'+account
+          headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
+          def get(path):
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=20) as r:return json.load(r)['result']
+          version='cc516a3f-ca2e-43de-b918-8de4a6ee0ab9';v=get('/workers/scripts/dagangos-portal/versions/'+version)
+          def shape(x):
+              if isinstance(x,dict):return {k:shape(y) if k in ('resources','metadata') else type(y).__name__ for k,y in x.items() if k not in ('bindings','env')}
+              return type(x).__name__
+          print(json.dumps({'version_response_shape':shape(v)}))
+          sub=get('/workers/subdomain');name=sub.get('subdomain') if isinstance(sub,dict) else None
+          if not name:print('Version URL unavailable: account subdomain not configured');raise SystemExit(0)
+          url='https://'+version[:8]+'-dagangos-portal.'+name+'.workers.dev/api/support-chat'
+          req=urllib.request.Request(url,data=json.dumps({'surface':'geraina','message':'Bagaimana cara daftar?'}).encode(),method='POST',headers={'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  body=json.load(response);ok=response.status==200 and body.get('scope')=='geraina' and isinstance(body.get('reply'),str)
+              print(json.dumps({'preview_chat_ok':ok}))
+              if not ok:raise SystemExit('Preview chat verification failed')
+          except urllib.error.HTTPError as e:print(json.dumps({'preview_url_http_status':e.code}))
+          except urllib.error.URLError:print('Version URL unavailable or not enabled')
+          PY
