@@ -26,6 +26,11 @@ jobs:
               if isinstance(x,dict):return {k:shape(y) if k in ('resources','metadata') else type(y).__name__ for k,y in x.items() if k not in ('bindings','env')}
               return type(x).__name__
           print(json.dumps({'version_response_shape':shape(v)}))
+          resources=v.get('resources',{});script=resources.get('script',{});runtime=resources.get('script_runtime',{})
+          print(json.dumps({'resource_keys':sorted(resources.keys()),'script_keys':sorted(script.keys()) if isinstance(script,dict) else [],'runtime_keys':sorted(runtime.keys()) if isinstance(runtime,dict) else []}))
+          for location in (resources,script,runtime):
+              bindings=location.get('bindings',[]) if isinstance(location,dict) else []
+              if isinstance(bindings,list):print(json.dumps({'binding_names':[{'name':b.get('name'),'type':b.get('type')} for b in bindings if isinstance(b,dict)]}))
           sub=get('/workers/subdomain');name=sub.get('subdomain') if isinstance(sub,dict) else None
           if not name:print('Version URL unavailable: account subdomain not configured');raise SystemExit(0)
           url='https://'+version[:8]+'-dagangos-portal.'+name+'.workers.dev/api/support-chat'
@@ -38,3 +43,4 @@ jobs:
           except urllib.error.HTTPError as e:print(json.dumps({'preview_url_http_status':e.code}))
           except urllib.error.URLError:print('Version URL unavailable or not enabled')
           PY
+
