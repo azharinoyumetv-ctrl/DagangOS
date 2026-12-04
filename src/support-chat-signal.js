@@ -8,3 +8,15 @@ export function queueLocalSalesSignal(scope,message,env,context){
  }).catch(()=>{});
  context.waitUntil(work);return true;
 }
+
+// Authenticated no-write probe for the Worker-to-relay connection.
+export async function probeWorkerRelay(request,env,fetcher=fetch){
+ const expected=env?.DAGANGOS_WORKER_SIGNAL_KEY||'',auth=request.headers.get('Authorization')||'',candidate=auth.startsWith('Bearer ')?auth.slice(7):'';
+ if(!/^[a-f0-9]{64}$/.test(expected)||!/^[a-f0-9]{64}$/.test(candidate))return new Response(null,{status:401,headers:{'Cache-Control':'no-store'}});
+ let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^candidate.charCodeAt(i);
+ if(diff!==0)return new Response(null,{status:401,headers:{'Cache-Control':'no-store'}});
+ try{
+  const response=await fetcher('https://wmp.dagangos.com/api/support-chat/signal',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${expected}`},body:JSON.stringify({scope:'geraina',kind:'invalid'}),signal:AbortSignal.timeout(5000),redirect:'manual'});
+  return Response.json({ok:response.status===400},{status:response.status===400?200:503,headers:{'Cache-Control':'no-store','X-DagangOS-Chat-Revision':'signal-v2'}});
+ }catch{return Response.json({ok:false},{status:503,headers:{'Cache-Control':'no-store','X-DagangOS-Chat-Revision':'signal-v2'}})}
+}
