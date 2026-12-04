@@ -11,6 +11,7 @@ jobs:
     env:
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RELAY_KEY: ${{ secrets.DAGANGOS_WORKER_SIGNAL_KEY }}
     steps:
       - name: Inspect staged version and test its public response
         shell: bash
@@ -31,6 +32,10 @@ jobs:
           for location in (resources,script,runtime):
               bindings=location.get('bindings',[]) if isinstance(location,dict) else []
               if isinstance(bindings,list):print(json.dumps({'binding_names':[{'name':b.get('name'),'type':b.get('type')} for b in bindings if isinstance(b,dict)]}))
+          relay=urllib.request.Request('https://wmp.dagangos.com/api/support-chat/signal',data=json.dumps({'scope':'geraina','kind':'invalid'}).encode(),method='POST',headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ['RELAY_KEY'].strip()})
+          try:
+              with urllib.request.urlopen(relay,timeout=20) as response:print(json.dumps({'relay_validation_status':response.status}))
+          except urllib.error.HTTPError as e:print(json.dumps({'relay_validation_status':e.code}))
           production=urllib.request.Request('https://dagangos.com/api/support-chat',data=json.dumps({'surface':'geraina','message':'Bagaimana cara daftar?'}).encode(),method='POST',headers={'Content-Type':'application/json','Referer':'https://dagangos.com/geraina'})
           try:
               with urllib.request.urlopen(production,timeout=20) as response:print(json.dumps({'production_probe_http_status':response.status}))
@@ -47,5 +52,6 @@ jobs:
           except urllib.error.HTTPError as e:print(json.dumps({'preview_url_http_status':e.code}))
           except urllib.error.URLError:print('Version URL unavailable or not enabled')
           PY
+
 
 
