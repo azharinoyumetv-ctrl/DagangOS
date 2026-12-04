@@ -294,6 +294,7 @@ export default {
               'Content-Type': 'application/json; charset=utf-8',
               'Cache-Control': 'no-store',
               'X-DagangOS-Scope': scopeId,
+              'X-DagangOS-Chat-Revision': 'signal-v1',
             },
           });
         }
@@ -594,4 +595,3 @@ export default {
     }
   }
 };
-

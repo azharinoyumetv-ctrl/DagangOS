@@ -34,10 +34,11 @@ jobs:
           settings=get('/settings');deployments=get('/deployments')['deployments'];versions=get('/versions')['items']
           if not deployments or not versions:raise SystemExit('Current Worker metadata unavailable')
           active=deployments[0]['versions']
-          if len(active)!=1 or active[0]['percentage']!=100 or active[0]['version_id']!=versions[0]['id']:raise SystemExit('Active and latest versions differ; no upload attempted')
-          baseline=active[0]['version_id']; names={b['name'] for b in settings['bindings']}
-          if 'ASSETS' not in names or 'AFFILIATE_DB' not in names or 'DAGANGOS_WORKER_SIGNAL_KEY' in names:raise SystemExit('Unexpected bindings; no upload attempted')
-          bindings=[{'type':'inherit','name':b['name']} for b in settings['bindings'] if b['type']!='assets']
+          baseline='5833e130-71ef-4e85-ab7e-51585409e9d0';prior='cc516a3f-ca2e-43de-b918-8de4a6ee0ab9'
+          if {(v['version_id'],v['percentage']) for v in active}!={(baseline,100),(prior,0)} or versions[0]['id']!=prior:raise SystemExit('Release changed; no upload attempted')
+          names={b['name'] for b in settings['bindings']}
+          if 'ASSETS' not in names or 'AFFILIATE_DB' not in names:raise SystemExit('Unexpected bindings; no upload attempted')
+          bindings=[{'type':'inherit','name':b['name']} for b in settings['bindings'] if b['type']!='assets' and b['name']!='DAGANGOS_WORKER_SIGNAL_KEY']
           bindings += [{'type':'assets','name':'ASSETS'},{'type':'secret_text','name':'DAGANGOS_WORKER_SIGNAL_KEY','text':key}]
           metadata={'main_module':'main.js','bindings':bindings,'compatibility_date':settings['compatibility_date'],'compatibility_flags':settings.get('compatibility_flags',[]),'keep_assets':True,'annotations':{'workers/message':'Preview anonymous support-chat interest signal'}}
           boundary='dagangos-'+uuid.uuid4().hex
@@ -53,3 +54,4 @@ jobs:
           if not out.get('success') or not version:raise SystemExit('Preview upload was not confirmed')
           print(json.dumps({'preview_version':version,'baseline_version':baseline,'deployed':False}))
           PY
+
