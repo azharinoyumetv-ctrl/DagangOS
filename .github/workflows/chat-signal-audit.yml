@@ -26,8 +26,9 @@ jobs:
               if path=='/settings' and isinstance(r,dict):
                   print(json.dumps({'endpoint':path,'success':x.get('success'),'fields':sorted(r.keys()),'bindings':[{'name':b.get('name'),'type':b.get('type')} for b in r.get('bindings',[]) if isinstance(b,dict)]}))
               elif path=='/deployments' and isinstance(r,dict):print(json.dumps({'endpoint':path,'deployments':[{'versions':d.get('versions'),'created_on':d.get('created_on')} for d in r.get('deployments',[])[:2]]}))
-          elif path=='/versions' and isinstance(r,dict):print(json.dumps({'endpoint':path,'versions':[{'id':v.get('id'),'number':v.get('number')} for v in r.get('items',[])[:3]]}))
+              elif path=='/versions' and isinstance(r,dict):print(json.dumps({'endpoint':path,'versions':[{'id':v.get('id'),'number':v.get('number')} for v in r.get('items',[])[:3]]}))
           PY
+
 
 
 
