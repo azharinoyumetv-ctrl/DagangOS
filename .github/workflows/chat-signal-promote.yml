@@ -1,0 +1,38 @@
+name: Promote verified chat Worker
+on:
+  push:
+    branches: ['codex/chat-signal-release-20261205']
+    paths: ['.github/workflows/chat-signal-promote.yml']
+permissions:
+  contents: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Promote the tested version only if the baseline is unchanged
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']+'/workers/scripts/dagangos-portal'
+          headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
+          def get(url,headers):
+              with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=30) as r:return json.load(r)
+          main=get('https://api.github.com/repos/azharinoyumetv-ctrl/DagangOS/git/ref/heads/main',{'User-Agent':'DagangOS-Release'})['object']['sha']
+          if main!='37e34d0cd3458c41bed6c9c1496b5022af93f6fd':raise SystemExit('Source branch changed; deployment stopped')
+          old='5833e130-71ef-4e85-ab7e-51585409e9d0';new='90b1f9c2-14ec-456d-8000-f9beadf28b4c'
+          active=get(base+'/deployments',headers)['result']['deployments'][0]['versions']
+          if {(v['version_id'],v['percentage']) for v in active}!={(old,100),(new,0)}:raise SystemExit('Active deployment changed; deployment stopped')
+          payload={'strategy':'percentage','versions':[{'version_id':new,'percentage':100}]}
+          req=urllib.request.Request(base+'/deployments',data=json.dumps(payload).encode(),method='POST',headers={**headers,'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as r:result=json.load(r)
+          except Exception as e:raise SystemExit('Deployment request failed: '+type(e).__name__)
+          if not result.get('success'):raise SystemExit('Deployment was not confirmed')
+          versions=result.get('result',{}).get('versions',[])
+          if len(versions)!=1 or versions[0].get('version_id')!=new or versions[0].get('percentage')!=100:raise SystemExit('Unexpected deployment response; inspect active deployment')
+          print(json.dumps({'deployed_version':new,'rollback_version':old}))
+          PY
