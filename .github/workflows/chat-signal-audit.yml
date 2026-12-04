@@ -1,0 +1,29 @@
+name: Audit Worker release for chat integration
+on:
+  push:
+    branches: ['codex/chat-signal-release-20261205']
+    paths: ['.github/workflows/chat-signal-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Inspect current Worker configuration without changing it
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']+'/workers/scripts/dagangos-portal'
+          def read(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
+          for path in ('/settings','/deployments'):
+              x=read(path);r=x.get('result')
+              if path=='/settings' and isinstance(r,dict):
+                  print(json.dumps({'endpoint':path,'success':x.get('success'),'fields':sorted(r.keys()),'bindings':[{'name':b.get('name'),'type':b.get('type')} for b in r.get('bindings',[]) if isinstance(b,dict)]}))
+              else:print(json.dumps({'endpoint':path,'success':x.get('success'),'result_type':type(r).__name__,'entries':len(r) if isinstance(r,list) else None}))
+          PY
