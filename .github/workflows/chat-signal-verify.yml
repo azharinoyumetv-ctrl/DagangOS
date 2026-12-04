@@ -31,6 +31,10 @@ jobs:
           for location in (resources,script,runtime):
               bindings=location.get('bindings',[]) if isinstance(location,dict) else []
               if isinstance(bindings,list):print(json.dumps({'binding_names':[{'name':b.get('name'),'type':b.get('type')} for b in bindings if isinstance(b,dict)]}))
+          production=urllib.request.Request('https://dagangos.com/api/support-chat',data=json.dumps({'surface':'geraina','message':'Bagaimana cara daftar?'}).encode(),method='POST',headers={'Content-Type':'application/json','Referer':'https://dagangos.com/geraina'})
+          try:
+              with urllib.request.urlopen(production,timeout=20) as response:print(json.dumps({'production_probe_http_status':response.status}))
+          except urllib.error.HTTPError as e:print(json.dumps({'production_probe_http_status':e.code}))
           sub=get('/workers/subdomain');name=sub.get('subdomain') if isinstance(sub,dict) else None
           if not name:print('Version URL unavailable: account subdomain not configured');raise SystemExit(0)
           url='https://'+version[:8]+'-dagangos-portal.'+name+'.workers.dev/api/support-chat'
@@ -43,4 +47,5 @@ jobs:
           except urllib.error.HTTPError as e:print(json.dumps({'preview_url_http_status':e.code}))
           except urllib.error.URLError:print('Version URL unavailable or not enabled')
           PY
+
 
