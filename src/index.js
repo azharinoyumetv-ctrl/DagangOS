@@ -5,6 +5,7 @@ import { portalPage } from './portal-pages.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
 import { publicAffiliateReply, readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
+import { queueLocalSalesSignal } from './support-chat-signal.js';
 import { handleAffiliateOwner } from './affiliate-owner.js';
 
 function injectPublicSupport(body) {
@@ -286,6 +287,7 @@ export default {
         }
 
         if (localReply) {
+          if (!injectionRequest) queueLocalSalesSignal(scopeId, message, env, ctx);
           return new Response(JSON.stringify({ reply: localReply, scope: scopeId }), {
             status: 200,
             headers: {
@@ -592,3 +594,4 @@ export default {
     }
   }
 };
+
