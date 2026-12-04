@@ -21,9 +21,10 @@ jobs:
           def read(path):
               req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']})
               with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
-          for path in ('/settings','/deployments'):
+          for path in ('/settings','/deployments','/versions'):
               x=read(path);r=x.get('result')
               if path=='/settings' and isinstance(r,dict):
                   print(json.dumps({'endpoint':path,'success':x.get('success'),'fields':sorted(r.keys()),'bindings':[{'name':b.get('name'),'type':b.get('type')} for b in r.get('bindings',[]) if isinstance(b,dict)]}))
-              else:print(json.dumps({'endpoint':path,'success':x.get('success'),'result_type':type(r).__name__,'entries':len(r) if isinstance(r,list) else None}))
+              else:print(json.dumps({'endpoint':path,'success':x.get('success'),'result':r},default=str)[:4000])
           PY
+
