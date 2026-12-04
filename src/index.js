@@ -5,6 +5,7 @@ import { portalPage } from './portal-pages.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
 import { publicAffiliateReply, readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
+import { queueLocalSalesSignal, probeWorkerRelay } from './support-chat-signal.js';
 import { handleAffiliateOwner } from './affiliate-owner.js';
 
 function injectPublicSupport(body) {
@@ -120,6 +121,8 @@ export default {
           },
         });
       }
+
+      if (pathname === '/api/support-chat/pipeline-health') return probeWorkerRelay(request, env);
 
       // Proxy the existing policy-scoped Hermes relay. Its private URL and key
       // remain server-side; product pages only call this same-origin endpoint.
@@ -286,12 +289,14 @@ export default {
         }
 
         if (localReply) {
+          if (!injectionRequest) queueLocalSalesSignal(scopeId, message, env, ctx);
           return new Response(JSON.stringify({ reply: localReply, scope: scopeId }), {
             status: 200,
             headers: {
               'Content-Type': 'application/json; charset=utf-8',
               'Cache-Control': 'no-store',
               'X-DagangOS-Scope': scopeId,
+              'X-DagangOS-Chat-Revision': 'signal-v2',
             },
           });
         }
@@ -592,3 +597,4 @@ export default {
     }
   }
 };
+
