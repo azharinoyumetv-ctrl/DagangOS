@@ -21,7 +21,7 @@ jobs:
           headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
           def get(path):
               with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=30) as r:return json.load(r)['result']
-          old='5833e130-71ef-4e85-ab7e-51585409e9d0';new='8a46a01a-cb4f-4c4e-a34c-acbfad04c10f';prior='cc516a3f-ca2e-43de-b918-8de4a6ee0ab9'
+          old='5833e130-71ef-4e85-ab7e-51585409e9d0';new='90b1f9c2-14ec-456d-8000-f9beadf28b4c';prior='8a46a01a-cb4f-4c4e-a34c-acbfad04c10f'
           active=get('/deployments')['deployments'][0]['versions']
           if {(v['version_id'],v['percentage']) for v in active}!={(old,100),(prior,0)}:raise SystemExit('Active release changed; no rollout attempted')
           a=get('/versions/'+old)['resources'];b=get('/versions/'+new)['resources']
@@ -36,4 +36,5 @@ jobs:
           if not result.get('success'):raise SystemExit('Zero-traffic rollout not confirmed')
           print(json.dumps({'zero_traffic_deployment':result['result']['id'],'baseline':old,'preview':new}))
           PY
+
 
