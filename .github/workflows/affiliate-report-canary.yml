@@ -1,0 +1,36 @@
+name: Verify zero-traffic affiliate report version
+on:
+  push:
+    branches: ['codex/affiliate-report-completeness-20261205']
+    paths: ['.github/workflows/affiliate-report-canary.yml']
+permissions:
+  contents: read
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Verify inherited bindings and stage no traffic
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']+'/workers/scripts/dagangos-portal'
+          headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
+          def get(path):
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=30) as r:return json.load(r)['result']
+          old='90b1f9c2-14ec-456d-8000-f9beadf28b4c';new='b641c6c5-504b-4dd4-b7f6-b5f5cdf5ddaa'
+          active=get('/deployments')['deployments'][0]['versions']
+          if [(v['version_id'],v['percentage']) for v in active if v['percentage']>0]!=[(old,100)]:raise SystemExit('Active deployment changed')
+          a=get('/versions/'+old)['resources'];b=get('/versions/'+new)['resources']
+          bindings=lambda r:{(x['name'],x['type']) for x in r['bindings']}
+          if bindings(a)!=bindings(b):raise SystemExit('Bindings differ; no rollout attempted')
+          if a['script_runtime'].get('assets')!=b['script_runtime'].get('assets') or a['script_runtime'].get('compatibility_date')!=b['script_runtime'].get('compatibility_date'):raise SystemExit('Asset or compatibility mismatch')
+          payload={'strategy':'percentage','versions':[{'version_id':old,'percentage':100},{'version_id':new,'percentage':0}]}
+          req=urllib.request.Request(base+'/deployments',data=json.dumps(payload).encode(),method='POST',headers={**headers,'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=30) as r:out=json.load(r)
+          if not out.get('success'):raise SystemExit('Zero-traffic rollout not confirmed')
+          print(json.dumps({'zero_traffic_version':new,'baseline_version':old}))
+          PY
