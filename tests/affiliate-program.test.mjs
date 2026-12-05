@@ -1545,6 +1545,25 @@ test('owner report counts each product without multiplying visits, sales or ledg
   const absent=await ownerReport(db,new URLSearchParams({q:'missing'}),now);assert.equal(absent.pagination.total,0);
 });
 
+test('affiliate exception pagination includes every refund and payout once', async t => {
+  const {db}=await setup(t,'merchant_product',90), now=Date.now();
+  const statements=[];
+  for(let i=0;i<51;i++){
+    const id=`pagination-affiliate-${i}`,order=`pagination-order-${i}`;
+    statements.push(db.prepare('INSERT INTO affiliates(id,code,name,email_hash,access_hash,created_at) VALUES(?,?,?,?,?,?)').bind(id,`PAG${i}`,`Fixture ${i}`,`email-${i}`,`access-${i}`,now));
+    statements.push(db.prepare(`INSERT INTO affiliate_acquisitions(order_id,scope_key,product_id,owner_id,store_id,affiliate_id,policy_version,tier,period,list_amount,monthly_amount,charged_amount,quote_expires,state) VALUES (?,?,'geraina',?,?,?,'pilot','starter','monthly',149000,149000,134100,?,'reserved')`).bind(order,order,ownerId,storeId,id,now));
+    statements.push(db.prepare("INSERT INTO affiliate_refund_cases(order_id,received_at,status,updated_at,reviewer,reason) VALUES (?,?,'open',?,'fixture','fixture')").bind(order,now,now));
+    statements.push(db.prepare("INSERT INTO affiliate_payouts(id,affiliate_id,amount,bank_code,last_four,encrypted_details,nonce,destination_updated_at,created_at,status) VALUES (?,?,1,'TEST','0000','fixture','fixture',?,?,'proposed')").bind(`pagination-payout-${i}`,id,now,now));
+  }
+  await db.batch(statements);
+  const a=await ownerReport(db,new URLSearchParams({exceptions_page:'1'}),now);
+  const b=await ownerReport(db,new URLSearchParams({exceptions_page:'2'}),now);
+  assert.equal(a.cases.length,50);assert.equal(b.cases.length,1);assert.equal(a.exceptions_pagination.has_more_cases,true);assert.equal(b.exceptions_pagination.has_more_cases,false);
+  assert.equal(a.payouts.length,50);assert.equal(b.payouts.length,1);assert.equal(a.exceptions_pagination.has_more_payouts,true);assert.equal(b.exceptions_pagination.has_more_payouts,false);
+  assert.equal(new Set([...a.cases,...b.cases].map(c=>c.case_id)).size,51);
+  assert.equal(new Set([...a.payouts,...b.payouts].map(p=>p.id)).size,51);
+});
+
 test('owner access requires a signed, unexpired Cloudflare assertion for the configured application', async () => {
   const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
   const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);jwk.kid='test-key';jwk.alg='RS256';jwk.use='sig';

@@ -12,6 +12,7 @@ export async function readAffiliateReport({clientId,clientSecret,product='',peri
   for(let page=1;page<=1000;page++) {
     const url=new URL(endpoint);
     url.searchParams.set('page',String(page));
+    url.searchParams.set('exceptions_page',String(page));
     if(product) url.searchParams.set('product',product);
     if(period) url.searchParams.set('period',period);
     let response;
@@ -22,8 +23,11 @@ export async function readAffiliateReport({clientId,clientSecret,product='',peri
     let report;
     try { report=await response.json(); } catch { throw new Error('Invalid affiliate report response'); }
     if(!report || !Array.isArray(report.affiliates) || !report.pagination || report.pagination.page!==page || report.pagination.page_size!==25 || !Number.isSafeInteger(report.pagination.total) || report.pagination.total<0) throw new Error('Invalid affiliate report pagination');
+    const ep=report.exceptions_pagination;
+    if(!ep || ep.page!==page || ep.page_size!==50 || typeof ep.has_more_cases!=='boolean' || typeof ep.has_more_payouts!=='boolean' || !Array.isArray(report.cases) || report.cases.length>50 || !Array.isArray(report.payouts) || report.payouts.length>50) throw new Error('Invalid exception pagination');
+    if(page>1 && report.pagination.total!==pages[0].pagination.total) throw new Error('Affiliate report changed during pagination');
     pages.push(report);
-    if(page*report.pagination.page_size>=report.pagination.total) return {pages,warning:'Pages are separate live snapshots; payout and case lists may be truncated.'};
+    if(page*report.pagination.page_size>=report.pagination.total && !ep.has_more_cases && !ep.has_more_payouts) return {pages,warning:'Pages are separate live snapshots and may change during collection.'};
   }
   throw new Error('Affiliate report exceeds the safe page limit');
 }
