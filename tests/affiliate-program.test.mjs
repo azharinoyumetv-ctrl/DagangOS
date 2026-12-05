@@ -1648,6 +1648,8 @@ test('owner dashboard and agent report reject anonymous access and protect rende
   assert.equal(detail.status,200);assert.equal(detail.headers.get('Cache-Control'),'no-store, private');
   assert.match(await detail.text(),/Synthetic Holder[\s\S]*1234561234/);
   assert.equal((await review(agentToken,'https://dagangos.com',`action=details&id=${payoutId}`)).status,403);
+  assert.equal((await review(agentToken,'https://dagangos.com',`action=approve&id=${payoutId}&identity=yes&bank=yes&refund=yes`)).status,403);
+  assert.equal(await db.prepare('SELECT status FROM affiliate_payouts WHERE id=?').bind(payoutId).first('status'),'proposed');
   const approved=await review(token,'https://dagangos.com',`action=approve&id=${payoutId}&identity=yes&bank=yes&refund=yes`);
   assert.equal(approved.status,303);
   assert.equal(await db.prepare('SELECT status FROM affiliate_payouts WHERE id=?').bind(payoutId).first('status'),'approved');
