@@ -1,0 +1,52 @@
+name: Stage read-only affiliate report pagination
+on:
+  push:
+    branches: ['codex/affiliate-report-completeness-20261205']
+    paths: ['.github/workflows/affiliate-report-preview.yml', 'src/affiliate-owner.js', 'scripts/affiliate-agent-report.mjs']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test tests/affiliate-agent-report.test.mjs
+      - run: node --test --test-name-pattern='owner report counts|affiliate exception pagination' tests/affiliate-program.test.mjs
+      - run: npx --no-install esbuild src/index.js --bundle --format=esm --platform=browser --target=es2022 --outfile=/tmp/dagangos-affiliate-worker.js
+      - name: Upload inactive version preserving production assets and bindings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,uuid
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']+'/workers/scripts/dagangos-portal'
+          headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']}
+          def get(path):
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=30) as r:return json.load(r)['result']
+          settings=get('/settings');deployments=get('/deployments')['deployments']
+          if not deployments:raise SystemExit('No active deployment')
+          active=deployments[0]['versions'];baseline='90b1f9c2-14ec-456d-8000-f9beadf28b4c'
+          if [(v['version_id'],v['percentage']) for v in active if v['percentage']>0]!=[(baseline,100)]:raise SystemExit('Active Worker changed; upload stopped')
+          names={b['name'] for b in settings['bindings']}
+          if not {'ASSETS','AFFILIATE_DB','DAGANGOS_WORKER_SIGNAL_KEY'}<=names:raise SystemExit('Required bindings missing')
+          bindings=[{'type':'inherit','name':b['name']} for b in settings['bindings'] if b['type']!='assets']+[{'type':'assets','name':'ASSETS'}]
+          metadata={'main_module':'main.js','bindings':bindings,'compatibility_date':settings['compatibility_date'],'compatibility_flags':settings.get('compatibility_flags',[]),'keep_assets':True,'annotations':{'workers/message':'Preview read-only affiliate exception pagination'}}
+          boundary='dagangos-'+uuid.uuid4().hex
+          def part(name,content,kind,filename=None):
+              disposition='form-data; name="'+name+'"'+('; filename="'+filename+'"' if filename else '')
+              return ('--'+boundary+'\r\nContent-Disposition: '+disposition+'\r\nContent-Type: '+kind+'\r\n\r\n').encode()+content+b'\r\n'
+          body=part('metadata',json.dumps(metadata).encode(),'application/json')+part('main.js',open('/tmp/dagangos-affiliate-worker.js','rb').read(),'application/javascript+module','main.js')+('--'+boundary+'--\r\n').encode()
+          req=urllib.request.Request(base+'/versions?bindings_inherit=strict',data=body,method='POST',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary})
+          try:
+              with urllib.request.urlopen(req,timeout=90) as response:out=json.load(response)
+          except Exception as e:raise SystemExit('Preview upload failed: '+type(e).__name__)
+          version=(out.get('result') or {}).get('id')
+          if not out.get('success') or not version:raise SystemExit('Preview upload not confirmed')
+          print(json.dumps({'preview_version':version,'baseline_version':baseline,'deployed':False}))
+          PY

@@ -44,6 +44,7 @@ export async function ownerReport(db,params=new URLSearchParams(),now=Date.now()
   const paidBy=new Date(now-policy.wait_days*86400000).toISOString();
   const q=(params.get('q')||'').trim().slice(0,80);
   const page=Math.min(100000,Math.max(1,Number.parseInt(params.get('page')||'1',10)||1));
+  const exceptionsPage=Math.min(1000,Math.max(1,Number.parseInt(params.get('exceptions_page')||'1',10)||1));
   const product=['geraina','dapuros'].includes(params.get('product'))?params.get('product'):'';
   const period=['30','90','365'].includes(params.get('period'))?params.get('period'):'';
   const from=period?now-Number(period)*86400000:0;
@@ -56,6 +57,7 @@ export async function ownerReport(db,params=new URLSearchParams(),now=Date.now()
       (SELECT COUNT(*) FROM affiliate_acquisitions WHERE affiliate_id IS NOT NULL AND state IN ('paid','settled') AND product_id IN ('geraina','dapuros')) AS paid_orders,
       (SELECT COALESCE(SUM(amount),0) FROM affiliate_ledger WHERE product_id IN ('geraina','dapuros')) AS net_commission,
       (SELECT COUNT(*) FROM affiliate_refund_cases WHERE status='open') AS open_refunds,
+      (SELECT COUNT(*) FROM affiliate_payouts WHERE status IN ('proposed','approved','submitted','unknown')) AS open_payouts,
       (SELECT COUNT(*) FROM affiliate_disputes d WHERE d.status IN ('ACTION_REQUIRED','UNDER_REVIEW') OR (d.status='LOST' AND NOT EXISTS (SELECT 1 FROM affiliate_dispute_reviews r WHERE r.dispute_id=d.id AND r.provider_updated_at=d.updated_at))) AS open_disputes`),
     stmt(`SELECT a.id,a.code,a.name,a.active,a.created_at,
       (SELECT COUNT(*) FROM affiliate_visits v WHERE v.affiliate_id=a.id AND v.product_id IN ('geraina','dapuros') AND v.visited_at>=? AND (?='' OR v.product_id=?)) AS visits,
@@ -73,19 +75,20 @@ export async function ownerReport(db,params=new URLSearchParams(),now=Date.now()
       (SELECT COUNT(*) FROM affiliate_acquisitions s WHERE s.product_id=p.id AND s.affiliate_id IS NOT NULL AND s.state IN ('paid','settled')) AS paid_orders,
       (SELECT COALESCE(SUM(l.amount),0) FROM affiliate_ledger l WHERE l.product_id=p.id) AS net_commission
       FROM affiliate_products p WHERE p.id IN ('geraina','dapuros') ORDER BY p.name`),
-    db.prepare(`SELECT p.id,p.amount,p.status,p.created_at,p.bank_code,p.last_four,a.name,a.code
+    stmt(`SELECT p.id,p.amount,p.status,p.created_at,p.bank_code,p.last_four,a.name,a.code
       FROM affiliate_payouts p JOIN affiliates a ON a.id=p.affiliate_id
-      WHERE p.status IN ('proposed','approved','submitted','unknown') ORDER BY p.created_at DESC LIMIT 50`),
-    db.prepare(`SELECT 'refund' AS type,r.status,r.order_id,r.received_at AS at,a.code AS affiliate_code,s.product_id
+      WHERE p.status IN ('proposed','approved','submitted','unknown') ORDER BY p.created_at DESC,p.id DESC LIMIT 51 OFFSET ?`,(exceptionsPage-1)*50),
+    stmt(`SELECT 'refund' AS type,r.order_id AS case_id,r.status,r.order_id,r.received_at AS at,a.code AS affiliate_code,s.product_id
       FROM affiliate_refund_cases r JOIN affiliate_acquisitions s ON s.order_id=r.order_id LEFT JOIN affiliates a ON a.id=s.affiliate_id WHERE r.status='open'
-      UNION ALL SELECT 'dispute',d.status,d.order_id,d.updated_at,a.code,s.product_id FROM affiliate_disputes d
+      UNION ALL SELECT 'dispute',d.id,d.status,d.order_id,d.updated_at,a.code,s.product_id FROM affiliate_disputes d
       JOIN affiliate_acquisitions s ON s.order_id=d.order_id LEFT JOIN affiliates a ON a.id=s.affiliate_id
       WHERE d.status IN ('ACTION_REQUIRED','UNDER_REVIEW') OR (d.status='LOST' AND NOT EXISTS (SELECT 1 FROM affiliate_dispute_reviews r WHERE r.dispute_id=d.id AND r.provider_updated_at=d.updated_at))
-      ORDER BY at DESC LIMIT 50`),
+      ORDER BY at DESC,type ASC,case_id ASC LIMIT 51 OFFSET ?`,(exceptionsPage-1)*50),
   ]);
   return {generated_at:new Date(now).toISOString(),policy:{wait_days:policy.wait_days,minimum_idr:policy.minimum_idr,payout_schedule:'Friday 09:00 WIB'},
     summary:summary.results[0],filters:{q,product,period,page},pagination:{page,page_size:25,total:total.results[0].count},
-    affiliates:affiliates.results,products:products.results,payouts:payouts.results,cases:cases.results};
+    affiliates:affiliates.results,products:products.results,payouts:payouts.results.slice(0,50),cases:cases.results.slice(0,50),
+    exceptions_pagination:{page:exceptionsPage,page_size:50,has_more_payouts:payouts.results.length>50,has_more_cases:cases.results.length>50}};
 }
 
 export function renderOwnerDashboard(report) {
@@ -117,7 +120,7 @@ export async function handleAffiliateOwner(request,env) {
     try {
       const params=new URLSearchParams(url.searchParams);params.delete('q');
       const data=await ownerReport(env.AFFILIATE_DB,params);
-      const output={generated_at:data.generated_at,policy:data.policy,summary:data.summary,filters:{product:data.filters.product,period:data.filters.period,page:data.filters.page},pagination:data.pagination,products:data.products,affiliates:data.affiliates.map(a=>({id:a.id,active:a.active,visits:a.visits,signups:a.signups,paid_orders:a.paid_orders,net_commission:a.net_commission})),payouts:data.payouts.map(p=>({id:p.id,amount:p.amount,status:p.status,created_at:p.created_at})),cases:data.cases.map(c=>({type:c.type,status:c.status,order_id:c.order_id,product_id:c.product_id,at:c.at})),limitations:{payouts_and_cases:'maximum 50 each; may be truncated',snapshot_consistency:'pages may change between requests'}};
+      const output={generated_at:data.generated_at,policy:data.policy,summary:data.summary,filters:{product:data.filters.product,period:data.filters.period,page:data.filters.page},pagination:data.pagination,exceptions_pagination:data.exceptions_pagination,products:data.products,affiliates:data.affiliates.map(a=>({id:a.id,active:a.active,visits:a.visits,signups:a.signups,paid_orders:a.paid_orders,net_commission:a.net_commission})),payouts:data.payouts.map(p=>({id:p.id,amount:p.amount,status:p.status,created_at:p.created_at})),cases:data.cases.map(c=>({type:c.type,case_id:c.case_id,status:c.status,order_id:c.order_id,product_id:c.product_id,at:c.at})),limitations:{payouts_and_cases:'50 per page; request exceptions_page until both has_more values are false',snapshot_consistency:'pages may change between requests'}};
       return new Response(request.method==='HEAD'?null:JSON.stringify(output),{headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});
     } catch { return new Response('Laporan belum tersedia.',{status:503,headers:safeHeaders}); }
   }
