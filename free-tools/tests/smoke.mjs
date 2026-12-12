@@ -17,6 +17,15 @@ try {
   await page.locator('#pdf-files').setInputFiles([{name:'a.pdf',mimeType:'application/pdf',buffer:bytes},{name:'b.pdf',mimeType:'application/pdf',buffer:bytes}]);
   const downloadPromise=page.waitForEvent('download');await page.locator('#pdf-run').click();const download=await downloadPromise;
   const output=await PDFDocument.load(await (await import('node:fs/promises')).readFile(await download.path()));assert.equal(output.getPageCount(),2);
+  await page.locator('#clear-files').click();
+  await page.locator('#pdf-mode').selectOption('compress');
+  await page.locator('#pdf-files').setInputFiles({name:'a.pdf',mimeType:'application/pdf',buffer:bytes});
+  await page.locator('#lossyConsent').check();
+  const compressedPromise=page.waitForEvent('download');await page.locator('#pdf-run').click();const compressed=await compressedPromise;
+  assert.equal((await PDFDocument.load(await (await import('node:fs/promises')).readFile(await compressed.path()))).getPageCount(),1);
+  await page.locator('#pdf-mode').selectOption('pdf-image');
+  const imagePromise=page.waitForEvent('download');await page.locator('#pdf-run').click();const image=await imagePromise;
+  assert.equal((await (await import('node:fs/promises')).readFile(await image.path())).subarray(1,4).toString(),'PNG');
   assert.deepEqual(leaks,[]);await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   console.log('Calculators, local PDF merge, network isolation, and mobile width passed.');
 } finally { await browser.close(); }
