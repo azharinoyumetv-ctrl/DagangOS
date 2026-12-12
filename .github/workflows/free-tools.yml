@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: node --test --test-name-pattern='JavaScript module assets' tests/worker-accessibility.test.mjs
       - run: npm install --prefix free-tools --no-audit --no-fund
       - run: npm run build --prefix free-tools
       - run: npm install --prefix free-tools --no-save playwright
