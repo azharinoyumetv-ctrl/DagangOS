@@ -1,11 +1,15 @@
 name: Free Tools live QA
 on:
-  pull_request:
-    paths:
-      - 'free-tools/tests/live.mjs'
-      - '.github/workflows/free-tools-live-qa.yml'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy DagangOS"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
 jobs:
   live-tests:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -13,6 +17,8 @@ jobs:
         browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
