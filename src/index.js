@@ -464,6 +464,17 @@ export default {
         return new Response('Not Found', { status: 404 });
       }
 
+      // Free tools are isolated from support widgets and run entirely in the browser.
+      if (pathname === '/alat-gratis' || pathname === '/alat-gratis/') {
+        const response = await env.ASSETS.fetch(new Request(new URL('/alat-gratis/app.html', request.url), { method: 'GET' }));
+        if (!response.ok) return new Response('Alat gratis belum tersedia.', { status: 503 });
+        const headers = new Headers(response.headers);
+        headers.set('Content-Type', 'text/html; charset=utf-8');
+        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+        headers.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+        return new Response(response.body, { status: 200, headers });
+      }
+
       // === SPA Routing for non-asset paths ===
       // Guest table capabilities must not be sent to analytics or operator widgets.
       if (/^\/dapuros\/qr-order\/?$/.test(pathname)) {

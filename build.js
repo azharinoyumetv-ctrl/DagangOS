@@ -91,6 +91,14 @@ if (existsSync(PUBLIC_DIR)) {
   cpSync(PUBLIC_DIR, OUT, { recursive: true });
 }
 
+// The independently built free-tools bundle is required for the public navigation.
+const freeToolsBuild = resolve('free-tools/dist');
+if (!existsSync(resolve(freeToolsBuild, 'index.html'))) {
+  throw new Error('Build free-tools first: npm install --prefix free-tools && npm run build --prefix free-tools');
+}
+cpSync(freeToolsBuild, resolve(OUT, 'alat-gratis'), { recursive: true });
+writeFileSync(resolve(OUT, 'alat-gratis/app.html'), readFileSync(resolve(OUT, 'alat-gratis/index.html')));
+
 // Inject legal business name into all HTML outputs for Meta verification
 const legal = 'PT DagangOS Digital Indonesia';
 const replacement = `<div class="text-center text-xs py-2" style="color:#f5f5f5">© 2026 ${legal}. Platform SaaS Terpadu Indonesia.</div>`;
