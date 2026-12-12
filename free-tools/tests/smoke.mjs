@@ -26,6 +26,12 @@ try {
   await page.locator('#pdf-mode').selectOption('pdf-image');
   const imagePromise=page.waitForEvent('download');await page.locator('#pdf-run').click();const image=await imagePromise;
   assert.equal((await (await import('node:fs/promises')).readFile(await image.path())).subarray(1,4).toString(),'PNG');
+  await page.locator('#clear-files').click();
+  await page.locator('#pdf-mode').selectOption('scan');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXv8AAAAASUVORK5CYII=','base64');
+  await page.locator('#pdf-files').setInputFiles({name:'scan.png',mimeType:'image/png',buffer:png});
+  const scanPromise=page.waitForEvent('download');await page.locator('#pdf-run').click();const scan=await scanPromise;
+  assert.equal((await PDFDocument.load(await (await import('node:fs/promises')).readFile(await scan.path()))).getPageCount(),1);
   assert.deepEqual(leaks,[]);await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   console.log('Calculators, local PDF merge, network isolation, and mobile width passed.');
 } finally { await browser.close(); }
