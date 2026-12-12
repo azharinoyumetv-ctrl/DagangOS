@@ -226,3 +226,11 @@ test('owner dashboard is closed when private access is not configured', async ()
     assert.doesNotMatch(await response.text(),/Mitra terdaftar|affiliate_code/);
   }
 });
+
+
+test('JavaScript module assets reach the static asset binding', async () => {
+  const asset = { ASSETS: { async fetch(request) { assert.equal(new URL(request.url).pathname, '/alat-gratis/assets/pdf.worker-test.mjs'); return new Response('export {};', { headers: { 'Content-Type': 'text/javascript' } }); } } };
+  const response = await worker.fetch(new Request('https://dagangos.com/alat-gratis/assets/pdf.worker-test.mjs'), asset, {});
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /export/);
+});

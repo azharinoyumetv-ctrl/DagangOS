@@ -1,0 +1,25 @@
+name: Free Tools live QA
+on:
+  pull_request:
+    paths:
+      - 'free-tools/tests/live.mjs'
+      - '.github/workflows/free-tools-live-qa.yml'
+jobs:
+  live-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix free-tools --no-audit --no-fund
+      - run: npm install --prefix free-tools --no-save playwright
+      - run: cd free-tools && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Test live site with synthetic data
+        run: node free-tools/tests/live.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
