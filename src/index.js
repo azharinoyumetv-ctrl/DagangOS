@@ -497,6 +497,7 @@ export default {
         '/dapuros/android': '/marketing/dapuros-android.html',
         '/geraina/privacy': '/marketing/geraina-privacy.html',
         '/geraina/delete-account': '/marketing/geraina-delete-account.html',
+        '/data-deletion': '/marketing/crm-delete-data.html',
         '/dapuros': '/marketing/dapuros.html',
         '/dapuros/pricing': '/marketing/dapuros-pricing.html',
       };
