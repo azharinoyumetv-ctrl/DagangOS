@@ -10,8 +10,8 @@ import { handleAffiliateOwner } from './affiliate-owner.js';
 
 function injectPublicSupport(body) {
   if (!body || body.includes('/support-chat.js')) return body;
-  const headAssets = '<link rel="stylesheet" href="/support-chat.css?v=20260727b">';
-  const bodyAssets = '<script src="/support-chat.js?v=20261028-safe" defer></script>';
+  const headAssets = '<link rel="stylesheet" href="/support-chat.css?v=20261226">';
+  const bodyAssets = '<script src="/support-chat.js?v=20261226" defer></script>';
   const withHead = body.includes('</head>')
     ? body.replace('</head>', `${headAssets}</head>`)
     : body;
