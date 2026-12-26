@@ -1,9 +1,9 @@
 import { claimPaymentSession, createPaymentSession, findCheckoutPayment, verifiedInvoiceStatus } from './xendit-payments.js';
 
 export const CRM_PLANS = {
-  software: { name: 'Software', amount: 3290000, installs: false },
-  install: { name: 'Software + Instalasi', amount: 7990000, installs: true },
-  setup: { name: 'Software + Setup lengkap', amount: 15990000, installs: true },
+  software: { name: 'Software', amount: 3690000, installs: false },
+  install: { name: 'Software + Instalasi', amount: 8990000, installs: true },
+  setup: { name: 'Software + Setup lengkap', amount: 18290000, installs: true },
 };
 // The lead form key is public by design.
 const CRM_FORM = 'https://crm.dagangos.com/api/v1/public/forms/crmf_QCCo54FgMuoMjCPXp4Ozx7IeOIbEhUKE';
