@@ -85,3 +85,10 @@ test('prices shown on the page match what is charged', async () => {
     assert.ok(html.includes(`Rp${plan.amount.toLocaleString('id-ID')}`), id);
   }
 });
+
+test('the order form links the licence and refund terms page', async () => {
+  const [form, terms, routes] = await Promise.all(['public/marketing/crm.html', 'public/marketing/crm-terms.html', 'src/index.js'].map(file => readFile(file, 'utf8')));
+  assert.match(form, /name="agree"[^>]*><span>[^<]*<a href="\/crm\/ketentuan"/);
+  assert.match(terms, /Refund dan pembatalan/);
+  assert.ok(routes.includes("'/crm/ketentuan': '/marketing/crm-terms.html'"));
+});

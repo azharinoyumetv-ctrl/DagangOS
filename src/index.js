@@ -494,6 +494,7 @@ export default {
       // DapurOS: ALL /dapuros/* paths → serve /dapuros/index.html content
       const publicProductPages = {
         '/crm': '/marketing/crm.html',
+        '/crm/ketentuan': '/marketing/crm-terms.html',
         '/geraina': '/marketing/geraina.html',
         '/geraina/pricing': '/marketing/geraina-pricing.html',
         '/geraina/android': '/marketing/geraina-android.html',
