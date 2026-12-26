@@ -267,3 +267,5 @@ h2 { font-size: clamp(26px, 3.4vw, 44px); }
 .motion .phone.in .alert { animation: pop .6s cubic-bezier(.34,1.56,.64,1) 1.4s both; opacity: 1; }
 @media (max-width: 860px) { .phone__in { transform: scale(1.7); } }
 @media (max-width: 860px) { .band .alert { left: 3%; bottom: 4%; padding: 8px 10px; font-size: 12px; } .alert span { display: none; } }
+.crm-order .crm-check { gap: 14px; padding: 14px; border: 1px solid #b9c2dc; border-radius: 12px; background: var(--sc-canvas); cursor: pointer; font-size: 15px; line-height: 1.5; }
+.crm-order .crm-check input { flex: none; width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--sc-accent); cursor: pointer; }
