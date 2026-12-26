@@ -49,7 +49,18 @@ const web = {
       }],
   ],
 };
-const products = [retail, kitchen, web];
+const crm = {
+  logo: '/assets/brand/dagangos-icon.png', image: '/assets/crm/inbox.png',
+  id: 'penjualan', name: 'DagangOS CRM', industry: 'Penjualan &amp; layanan pelanggan', href: '/crm',
+  summary: 'Lead WhatsApp dan tim penjualan.', description: 'Untuk bisnis yang menerima pertanyaan lewat WhatsApp, website, atau email dan ingin setiap calon pelanggan ditindaklanjuti dari server sendiri.',
+  steps: [
+    ['Terima lead', 'Pesan WhatsApp, email, dan formulir website masuk ke satu kotak masuk.', '/assets/crm/inbox.png'],
+    ['Kelola peluang', 'Pindahkan setiap peluang dari tahap pertama sampai menjadi pelanggan.', '/assets/crm/deals.png'],
+    ['Tinjau laporan', 'Pantau jumlah lead, peluang, dan tugas tim penjualan.', '/assets/crm/dashboard.png'],
+  ],
+};
+const buildings = [retail, kitchen, web];
+const products = [...buildings, crm];
 const upcoming = [
   ['laundryos', 'LaundryOS', 'Laundry', 'Penerimaan, pencucian, dan serah terima pesanan.'],
   ['autocareos', 'AutoCareOS', 'Otomotif', 'Pekerjaan servis, suku cadang, dan status kendaraan.'],
@@ -64,7 +75,7 @@ const renkaiSite = 'https://renkaistudio.cloud/';
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
 function productGallery() {
   return `<div class="gallery">${products.map(p => `<a id="${p.name.toLowerCase().replace(/ /g, '-')}" class="exhibit" href="${p.href}">
-    <div class="display-case"><img src="${art(p.model)}" srcset="${art(p.model + '-480')} 480w, ${art(p.model)} 1024w" sizes="(max-width:700px) 40vw, (min-width:1500px) 480px, 32vw" width="1024" height="1024" alt=""></div>
+    <div class="display-case">${p.image ? `<img class="product-shot" src="${p.image}" width="1024" height="1024" alt="">` : `<img src="${art(p.model)}" srcset="${art(p.model + '-480')} 480w, ${art(p.model)} 1024w" sizes="(max-width:700px) 40vw, (min-width:1500px) 360px, 24vw" width="1024" height="1024" alt="">`}</div>
     <div class="exhibit-caption"><h2>${p.name}</h2><p>${p.summary}</p><span class="text-link">Lihat produk ${arrow}</span></div>
   </a>`).join('')}</div>`;
 }
@@ -82,15 +93,15 @@ function pavilion(title, description, action = '') {
   return `<section class="pavilion"><div class="pavilion-inner"><div class="pavilion-copy"><h1>${title}</h1><p>${description}</p>${action}</div>
     <div class="pavilion-stage" data-pavilion><div class="scene-film"><div class="scene-shot" data-overview>${headquarters('(max-width:700px) 100vw, (min-width:1860px) 1302px, 70vw')}
     <canvas hidden aria-hidden="true"></canvas></div>
-    ${products.map(p => `<div class="scene-shot" data-room="${p.room}" hidden>${roomSurface(p)}</div>`).join('')}</div>
+    ${buildings.map(p => `<div class="scene-shot" data-room="${p.room}" hidden>${roomSurface(p)}</div>`).join('')}</div>
     <div class="scene-controls" role="group" aria-label="Sudut pandang" hidden>
-    ${['DagangOS', ...products.map(p => p.name)].map((label,i) => `<button type="button" data-view="${i}" aria-pressed="${i === 0}">${label}</button>`).join('')}
+    ${['DagangOS', ...buildings.map(p => p.name)].map((label,i) => `<button type="button" data-view="${i}" aria-pressed="${i === 0}">${label}</button>`).join('')}
     <button type="button" class="motion-switch" aria-label="Jeda animasi" title="Jeda animasi"></button></div></div></div></section>`;
 }
 function home() {
-  return pavilion('Satu ekosistem untuk bisnis Indonesia.', 'DagangOS menyatukan kasir toko, operasional restoran, dan website bisnis Anda.', `<a class="primary" href="/produk">Jelajahi Produk ${arrow}</a>`)
+  return pavilion('Satu ekosistem untuk bisnis Indonesia.', 'DagangOS menyatukan kasir toko, operasional restoran, website bisnis, dan CRM penjualan Anda.', `<a class="primary" href="/produk">Jelajahi Produk ${arrow}</a>`)
     + `<section class="shell section"><div class="section-head"><h2>Jelajahi ekosistem</h2><a class="text-link" href="/solusi">Lihat alur kerja ${arrow}</a></div>
-      <div class="product-links">${products.map(p => `<a href="${p.href}"><span class="model-stage"><img src="${art(p.object)}" loading="lazy" alt=""></span><div><h3>${p.name}</h3><p>${p.summary}</p></div>${arrow}</a>`).join('')}</div>
+      <div class="product-links">${products.map(p => `<a href="${p.href}"><span class="model-stage"><img ${p.image ? `class="product-shot" src="${p.image}"` : `src="${art(p.object)}"`} loading="lazy" alt=""></span><div><h3>${p.name}</h3><p>${p.summary}</p></div>${arrow}</a>`).join('')}</div>
       <article class="renkai-feature" id="renkai-studio" aria-labelledby="renkai-title">
         <img class="renkai-art" src="${art('renkai-crosscut')}" width="1672" height="941" alt="" loading="lazy">
         <div class="renkai-copy">
@@ -104,7 +115,7 @@ function home() {
       <section class="shell section section-head"><div><h2>Program Afiliasi</h2><p>Bantu pelaku usaha menemukan aplikasi yang tepat.</p></div><a href="/affiliate-program" class="text-link">Kenali Program Afiliasi ${arrow}</a></section>`;
 }
 function catalog() {
-  return `<section class="shell section catalog"><h1>Produk DagangOS</h1><p class="lede">Aplikasi untuk mengelola toko, restoran, dan website bisnis Anda.</p><h2 class="catalog-available">Tersedia sekarang</h2>${productGallery()}
+  return `<section class="shell section catalog"><h1>Produk DagangOS</h1><p class="lede">Kelola toko, restoran, website, dan penjualan.</p><h2 class="catalog-available">Tersedia sekarang</h2>${productGallery()}
       <nav aria-label="Unduhan Android" class="catalog-downloads"><a class="text-link" href="/geraina/android">Geraina untuk Android ${arrow}</a><a class="text-link" href="/dapuros/android">DapurOS untuk Android ${arrow}</a></nav>
       <section class="catalog-upcoming"><h2>Segera hadir</h2><ul>${upcoming.map(([id, name, , description]) => `<li id="${id}"><h3>${name}</h3><p>${description}</p></li>`).join('')}</ul></section></section>`;
 }
@@ -137,16 +148,16 @@ function industry(params) {
   const items = [...products, ...upcoming.map(([id, name, industry, description]) => ({ id, name, industry, description }))];
   const current = items.find(p => p.id === params.get('bidang')) || retail;
   return `<section class="shell section" data-interactive><h1>Industri</h1><p class="lede">Temukan aplikasi sesuai jenis usaha dan pekerjaan harian tim Anda.</p><div class="directory"><nav class="industry-list" aria-label="Pilih industri">${items.map(p => `<a data-choice href="/industri?bidang=${p.id}" ${p === current ? 'aria-current="true"' : ''}>${p.industry}${p.href ? arrow : '<small>Segera hadir</small>'}</a>`).join('')}</nav>
-    <article class="industry-detail">${current.room ? `<img class="industry-art" src="${art(current.room)}" alt="">` : `<div class="future-product"><img src="/assets/brand/${current.id}-icon.png" alt=""></div>`}
+    <article class="industry-detail">${current.room ? `<img class="industry-art" src="${art(current.room)}" alt="">` : current.image ? `<img class="industry-art" src="${current.image}" alt="">` : `<div class="future-product"><img src="/assets/brand/${current.id}-icon.png" alt=""></div>`}
     <div class="section-head"><h2>${current.name}</h2>${current.href ? `<a class="text-link" href="${current.href}">Lihat produk ${arrow}</a>` : '<strong>Segera hadir</strong>'}</div><p>${current.description}</p></article></div></section>`;
 }
 function about() {
   return `<section class="company-hero">${headquarters('(max-width:700px) 100vw, (min-width:1600px) 1040px, 65vw')}<div><p class="eyebrow">Tentang Kami</p><h1>Dibangun untuk bisnis Indonesia.</h1></div></section>`
-    + `<section class="shell section"><h2>PT DagangOS Digital Indonesia</h2><p class="lede">Subang, Jawa Barat</p><div class="section-head"><p>Kami mengembangkan ekosistem produk digital DagangOS untuk bisnis Indonesia. Geraina POS membantu toko mengelola kasir dan stok, DapurOS menghubungkan pesanan dengan dapur, dan DagangOS Web membantu usaha membangun dan mengelola situsnya.</p><a class="text-link" href="/kontak">Hubungi kami ${arrow}</a></div><p><a class="text-link" href="${renkaiSite}">Renkai Studio</a> mengembangkan server game dan ruang bermain bersama sebagai bagian dari DagangOS.</p></section>`;
+    + `<section class="shell section"><h2>PT DagangOS Digital Indonesia</h2><p class="lede">Subang, Jawa Barat</p><div class="section-head"><p>Kami mengembangkan ekosistem produk digital DagangOS untuk bisnis Indonesia. Geraina POS membantu toko mengelola kasir dan stok, DapurOS menghubungkan pesanan dengan dapur, DagangOS Web membantu usaha membangun dan mengelola situsnya, dan DagangOS CRM membantu tim penjualan menindaklanjuti setiap calon pelanggan.</p><a class="text-link" href="/kontak">Hubungi kami ${arrow}</a></div><p><a class="text-link" href="${renkaiSite}">Renkai Studio</a> mengembangkan server game dan ruang bermain bersama sebagai bagian dari DagangOS.</p></section>`;
 }
 function resources() {
   const groups = [
-    ['Paket dan unduhan', 'Bandingkan fitur dan harga, atau unduh aplikasi Android.', [['/geraina/pricing','Harga Geraina POS'], ['/dapuros/pricing','Harga DapurOS'], [web.href + '/pricing','Harga DagangOS Web'], ['/geraina/android','Geraina untuk Android'], ['/dapuros/android','DapurOS untuk Android']]],
+    ['Paket dan unduhan', 'Bandingkan fitur dan harga, atau unduh aplikasi Android.', [['/geraina/pricing','Harga Geraina POS'], ['/dapuros/pricing','Harga DapurOS'], [web.href + '/pricing','Harga DagangOS Web'], ['/crm#harga','Harga DagangOS CRM'], ['/geraina/android','Geraina untuk Android'], ['/dapuros/android','DapurOS untuk Android']]],
     ['Dapatkan bantuan', 'Sebutkan nama produk dan jelaskan kendala Anda agar tim kami bisa membantu.', [['/kontak','Kanal kontak resmi'], ['mailto:contact@dagangos.com','contact@dagangos.com'], ['mailto:support@dagangos.com','Email dukungan']]],
     ['Pembayaran dan kebijakan', 'Baca ketentuan layanan, pengelolaan data pribadi, dan pengembalian dana.', [['/syarat-ketentuan','Syarat &amp; Ketentuan'], ['/kebijakan-privasi','Kebijakan Privasi'], ['/kebijakan-refund','Refund &amp; Pembatalan']]],
   ];
@@ -154,8 +165,8 @@ function resources() {
 }
 const routes = { '/': home, '/produk': catalog, '/solusi': solution, '/industri': industry, '/tentang': about, '/sumber-daya': resources };
 const descriptions = {
-  '/': 'DagangOS menyatukan produk digital untuk operasional bisnis Indonesia.', '/produk': 'Pilih produk untuk retail, restoran, atau website bisnis.',
-  '/solusi': 'Jelajahi aktivitas, alur kerja, data, dan kontrol bisnis di DagangOS.', '/industri': 'Geraina melayani retail, DapurOS melayani restoran, dan DagangOS Web membangun kehadiran digital.',
+  '/': 'DagangOS menyatukan produk digital untuk operasional bisnis Indonesia.', '/produk': 'Pilih produk untuk retail, restoran, website bisnis, atau CRM penjualan.',
+  '/solusi': 'Jelajahi aktivitas, alur kerja, data, dan kontrol bisnis di DagangOS.', '/industri': 'Geraina melayani retail, DapurOS melayani restoran, DagangOS Web membangun kehadiran digital, dan DagangOS CRM mengelola penjualan.',
   '/tentang': 'Mengenal PT DagangOS Digital Indonesia.', '/sumber-daya': 'Akses harga, aplikasi Android, dan kontak resmi DagangOS.',
 };
 export function portalPage(path, params) {

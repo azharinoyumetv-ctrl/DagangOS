@@ -190,11 +190,12 @@ test('unknown portal routes return a branded true 404', async () => {
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex')
 })
 
-test('catalog shows three available products, separates upcoming products and houses Android downloads', async () => {
+test('catalog shows four available products, separates upcoming products and houses Android downloads', async () => {
   const response = await get('/produk')
   const html = await response.text()
   assert.equal(response.status, 200)
-  assert.equal((html.match(/class="exhibit"/g) || []).length, 3)
+  assert.equal((html.match(/class="exhibit"/g) || []).length, 4)
+  assert.match(html, /href="\/crm"/)
   assert.match(html, /Tersedia sekarang[\s\S]+DagangOS Web[\s\S]+Segera hadir[\s\S]+LaundryOS/)
   assert.match(html, /href="\/geraina\/android"/)
   assert.match(html, /href="\/dapuros\/android"/)

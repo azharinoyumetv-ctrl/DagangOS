@@ -159,9 +159,9 @@ export default {
             name: 'DagangOS',
             instruction: [
               'You are the public support assistant for the DagangOS parent ecosystem.',
-              'Confirmed currently available products are Geraina POS for retail, DapurOS for restaurants and F&B, and DagangOS Web for business websites and digital presence.',
+              'Confirmed currently available products are Geraina POS for retail, DapurOS for restaurants and F&B, DagangOS Web for business websites and digital presence, and DagangOS CRM, a self-hosted CRM for WhatsApp leads and sales teams, sold once as a licensed package.',
               'LaundryOS, AutoCareOS, and SalonOS are coming soon; never present them as available.',
-              'When a question concerns one product, answer briefly and include its relevant link: https://dagangos.com/geraina, https://dagangos.com/dapuros, or https://wmp.dagangos.com/id.',
+              'When a question concerns one product, answer briefly and include its relevant link: https://dagangos.com/geraina, https://dagangos.com/dapuros, https://wmp.dagangos.com/id, or https://dagangos.com/crm.',
             ].join(' '),
           },
         };
@@ -275,7 +275,9 @@ export default {
             localReply = `Buat akun DapurOS melalui ${officialLinks.dapuros.register}`;
           }
         } else {
-          if (/(retail|minimarket|toko|kasir|inventori)/i.test(message)) {
+          if (/\b(crm|leads?|prospek)\b/i.test(message)) {
+            localReply = 'Untuk mengelola lead WhatsApp dan tim penjualan, lihat DagangOS CRM, fitur dan harganya di https://dagangos.com/crm';
+          } else if (/(retail|minimarket|toko|kasir|inventori)/i.test(message)) {
             localReply = `Untuk bisnis retail, produk yang sesuai adalah Geraina POS. Pelajari di ${officialLinks.geraina.home} dan lihat paket di ${officialLinks.geraina.pricing}`;
           } else if (/(restoran|kafe|cafe|warung|f&b|kds|dapur)/i.test(message)) {
             localReply = `Untuk restoran dan F&B, produk yang sesuai adalah DapurOS. Pelajari di ${officialLinks.dapuros.home} dan lihat paket di ${officialLinks.dapuros.pricing}`;
@@ -284,7 +286,7 @@ export default {
           } else if (/(laundryos|laundry|autocareos|autocare|workshop|salonos|salon)/i.test(message)) {
             localReply = `LaundryOS, AutoCareOS, dan SalonOS masih berstatus segera hadir. Status produk terbaru tersedia di ${officialLinks.dagangos.products}`;
           } else if (/(produk|solusi|pilih|cocok|tersedia|ekosistem)/i.test(message)) {
-            localReply = `Produk yang tersedia saat ini adalah Geraina POS untuk retail, DapurOS untuk restoran dan F&B, serta DagangOS Web untuk kehadiran digital. LaundryOS, AutoCareOS, dan SalonOS masih segera hadir. Lihat ${officialLinks.dagangos.products}`;
+            localReply = `Produk yang tersedia saat ini adalah Geraina POS untuk retail, DapurOS untuk restoran dan F&B, DagangOS Web untuk kehadiran digital, serta DagangOS CRM untuk penjualan. LaundryOS, AutoCareOS, dan SalonOS masih segera hadir. Lihat ${officialLinks.dagangos.products}`;
           } else if (/(kontak|hubungi|email|whatsapp|alamat)/i.test(message)) {
             localReply = `Kanal kontak resmi DagangOS tersedia di ${officialLinks.dagangos.contact}`;
           }
@@ -341,7 +343,7 @@ export default {
           const fallbackReplies = {
             geraina: `Saya dapat membantu tentang fitur, paket, login, dan pendaftaran Geraina POS. Mulai dari ${officialLinks.geraina.home}`,
             dapuros: `Saya dapat membantu tentang fitur, paket, login, dan pendaftaran DapurOS. Mulai dari ${officialLinks.dapuros.home}`,
-            dagangos: `Saya dapat membantu memilih Geraina POS, DapurOS, atau DagangOS Web. Lihat daftar produk di ${officialLinks.dagangos.products}`,
+            dagangos: `Saya dapat membantu memilih Geraina POS, DapurOS, DagangOS Web, atau DagangOS CRM. Lihat daftar produk di ${officialLinks.dagangos.products}`,
           };
           const forbiddenByScope = {
             geraina: /(dapuros|laundryos|autocareos|salonos|store\.dagangos\.com|e-commerce platform|retail pos \+ website)/i,
