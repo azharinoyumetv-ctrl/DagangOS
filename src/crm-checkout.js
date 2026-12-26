@@ -5,7 +5,6 @@ export const CRM_PLANS = {
   install: { name: 'Software + Instalasi', amount: 7990000, installs: true },
   setup: { name: 'Software + Setup lengkap', amount: 15990000, installs: true },
 };
-export const withPpn = price => price + Math.round(price * 11 / 100);
 // The lead form key is public by design.
 const CRM_FORM = 'https://crm.dagangos.com/api/v1/public/forms/crmf_QCCo54FgMuoMjCPXp4Ozx7IeOIbEhUKE';
 const SERVERS = ['Sudah punya server Linux', 'Belum punya, perlu saran'];
@@ -58,8 +57,7 @@ async function createOrder(request, env) {
   const recent = await db.prepare('SELECT COUNT(*) AS n FROM crm_orders WHERE email = ? AND created_at > ?').bind(order.email, Date.now() - 3600000).first();
   if (recent.n >= ORDERS_PER_HOUR) return page('Terlalu banyak pesanan', '<p>Coba lagi dalam satu jam atau hubungi contact@dagangos.com.</p>', 429);
   const orderId = `DG-crm-${crypto.randomUUID().replaceAll('-', '')}`;
-  const { name } = CRM_PLANS[order.plan];
-  const amount = withPpn(CRM_PLANS[order.plan].amount);
+  const { name, amount } = CRM_PLANS[order.plan];
   await db.prepare('INSERT INTO crm_orders (order_id, plan, amount, name, company, email, phone, domain, server, start_date, note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(orderId, order.plan, amount, order.name, order.company, order.email, order.phone, order.domain, order.server, order.start, order.note, Date.now()).run();
   await claimPaymentSession(db, orderId);
@@ -88,7 +86,7 @@ async function showOrder(url, env) {
   const orderId = url.searchParams.get('receipt') || '';
   const result = await settleCrmOrder(env, orderId).catch(() => ({ status: 'unverified' }));
   if (!result) return page('Pesanan tidak ditemukan', '<p>Gunakan tautan asli setelah checkout.</p>', 404);
-  const summary = result.order ? `<p>${CRM_PLANS[result.order.plan].name}<br><strong>${rupiah(result.order.amount)}</strong><br>Sudah termasuk PPN</p>` : '';
+  const summary = result.order ? `<p>${CRM_PLANS[result.order.plan].name}<br><strong>${rupiah(result.order.amount)}</strong></p>` : '';
   const views = {
     paid: ['Pembayaran terkonfirmasi', 'Tim kami akan menghubungi Anda lewat WhatsApp atau email.'],
     pending: ['Menunggu pembayaran', 'Pembayaran belum terkonfirmasi.'],

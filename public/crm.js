@@ -26,11 +26,8 @@ form.addEventListener('submit', event => {
     detail.textContent = key === 'plan' ? plan.selectedOptions[0].text.split(' — ')[0] : value;
     return [term, detail];
   }));
-  const price = Number(plan.selectedOptions[0].dataset.price);
-  const ppn = Math.round(price * 11 / 100);
-  const rupiah = value => `Rp${value.toLocaleString('id-ID')}`;
-  summary.querySelector('[data-total]').textContent = `Total ${rupiah(price + ppn)}`;
-  summary.querySelector('[data-ppn]').textContent = `Harga ${rupiah(price)} + PPN 11% ${rupiah(ppn)}`;
+  const total = Number(plan.selectedOptions[0].dataset.price);
+  summary.querySelector('[data-total]').textContent = `Total Rp${total.toLocaleString('id-ID')}`;
   form.hidden = true;
   summary.hidden = false;
 });

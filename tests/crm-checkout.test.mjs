@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { CRM_PLANS, handleCrmCheckout, settleCrmOrder, withPpn } from '../src/crm-checkout.js';
+import { CRM_PLANS, handleCrmCheckout, settleCrmOrder } from '../src/crm-checkout.js';
 
 const payUrl = 'https://checkout.xendit.co/web/crm-fixture';
 
@@ -39,9 +39,7 @@ test('the server sets the price, saves the order and redirects to payment', asyn
   const response = await post(env, { amount: '1' });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get('Location'), payUrl);
-  assert.equal(sessions[0].amount, 8868900);
-  assert.equal(withPpn(CRM_PLANS.software.amount), 3651900);
-  assert.equal(withPpn(CRM_PLANS.setup.amount), 17748900);
+  assert.equal(sessions[0].amount, CRM_PLANS.install.amount);
   assert.match(sessions[0].reference_id, /^DG-crm-[a-f0-9]{32}$/);
   assert.match(sessions[0].success_return_url, /^https:\/\/dagangos\.com\/crm\/order\?receipt=DG-crm-/);
   assert.equal(sql.prepare('SELECT phone, plan, paid_at FROM crm_orders').get().phone, '+6281234567890');
