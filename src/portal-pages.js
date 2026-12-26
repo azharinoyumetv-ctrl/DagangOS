@@ -50,7 +50,7 @@ const web = {
   ],
 };
 const crm = {
-  logo: '/assets/brand/dagangos-icon.png', image: '/assets/crm/inbox.png',
+  logo: '/assets/brand/crm-icon.png', image: '/assets/crm/inbox.png', model: 'crm-model', object: 'crm-model-480',
   id: 'penjualan', name: 'DagangOS CRM', industry: 'Penjualan &amp; layanan pelanggan', href: '/crm',
   summary: 'Lead WhatsApp dan tim penjualan.', description: 'Untuk bisnis yang menerima pertanyaan lewat WhatsApp, website, atau email dan ingin setiap calon pelanggan ditindaklanjuti dari server sendiri.',
   steps: [
@@ -75,7 +75,7 @@ const renkaiSite = 'https://renkaistudio.cloud/';
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
 function productGallery() {
   return `<div class="gallery">${products.map(p => `<a id="${p.name.toLowerCase().replace(/ /g, '-')}" class="exhibit" href="${p.href}">
-    <div class="display-case">${p.image ? `<img class="product-shot" src="${p.image}" width="1024" height="1024" alt="">` : `<img src="${art(p.model)}" srcset="${art(p.model + '-480')} 480w, ${art(p.model)} 1024w" sizes="(max-width:700px) 40vw, (min-width:1500px) 360px, 24vw" width="1024" height="1024" alt="">`}</div>
+    <div class="display-case"><img src="${art(p.model)}" srcset="${art(p.model + '-480')} 480w, ${art(p.model)} 1024w" sizes="(max-width:700px) 40vw, (min-width:1500px) 360px, 24vw" width="1024" height="1024" alt=""></div>
     <div class="exhibit-caption"><h2>${p.name}</h2><p>${p.summary}</p><span class="text-link">Lihat produk ${arrow}</span></div>
   </a>`).join('')}</div>`;
 }
@@ -101,7 +101,7 @@ function pavilion(title, description, action = '') {
 function home() {
   return pavilion('Satu ekosistem untuk bisnis Indonesia.', 'DagangOS menyatukan kasir toko, operasional restoran, website bisnis, dan CRM penjualan Anda.', `<a class="primary" href="/produk">Jelajahi Produk ${arrow}</a>`)
     + `<section class="shell section"><div class="section-head"><h2>Jelajahi ekosistem</h2><a class="text-link" href="/solusi">Lihat alur kerja ${arrow}</a></div>
-      <div class="product-links">${products.map(p => `<a href="${p.href}"><span class="model-stage"><img ${p.image ? `class="product-shot" src="${p.image}"` : `src="${art(p.object)}"`} loading="lazy" alt=""></span><div><h3>${p.name}</h3><p>${p.summary}</p></div>${arrow}</a>`).join('')}</div>
+      <div class="product-links">${products.map(p => `<a href="${p.href}"><span class="model-stage"><img src="${art(p.object)}" loading="lazy" alt=""></span><div><h3>${p.name}</h3><p>${p.summary}</p></div>${arrow}</a>`).join('')}</div>
       <article class="renkai-feature" id="renkai-studio" aria-labelledby="renkai-title">
         <img class="renkai-art" src="${art('renkai-crosscut')}" width="1672" height="941" alt="" loading="lazy">
         <div class="renkai-copy">

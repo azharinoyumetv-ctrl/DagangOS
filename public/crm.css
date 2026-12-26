@@ -116,3 +116,4 @@ h2 { font-size: clamp(26px, 3.4vw, 44px); }
 .crm-terms li { margin-bottom: .4rem; }
 .crm-terms table { width: 100%; border-collapse: collapse; }
 .crm-terms th, .crm-terms td { border: 1px solid rgba(15, 23, 42, .15); padding: .5rem .75rem; text-align: left; vertical-align: top; }
+.crm .brand { display: inline-flex; align-items: center; gap: .5rem; }

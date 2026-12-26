@@ -453,7 +453,5 @@ a:hover .arrow { transform: translate(2px,-2px) }
 .product-links, .catalog .gallery, .room-choices { grid-template-columns:repeat(4,minmax(0,1fr)) }
 .product-links a:nth-child(4) { --wash:#e3ecf6 }
 .room-choices a:nth-child(4) .choice-logo { background:#e3ecf6 }
-.display-case img.product-shot { aspect-ratio:1; object-fit:cover; object-position:left top; mix-blend-mode:normal }
-.model-stage img.product-shot { aspect-ratio:1; object-fit:cover; object-position:left top; mix-blend-mode:normal; mask-image:none; border-radius:12px }
 @media (max-width:1100px) { .product-links, .catalog .gallery, .room-choices { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media (max-width:700px) { .product-links, .catalog .gallery { grid-template-columns:minmax(0,1fr) } }
