@@ -2,6 +2,7 @@ import { handleSubscriptionCheckout, renderSubscriptionPricing } from './subscri
 import { handleAffiliate, reconcileAffiliateBatch } from './affiliate-program.js';
 import { runAffiliatePayoutBatch } from './affiliate-payout-scheduler.js';
 import { portalPage } from './portal-pages.js';
+import { handleCrmCheckout } from './crm-checkout.js';
 import { gerainaCanonicalPath, renderGerainaPublic, injectGerainaWebBoundary } from './geraina-public.js';
 import { dapurosCanonicalPath, renderDapurosPublic, injectDapurosWebBoundary } from './dapuros-public.js';
 import { publicAffiliateReply, readPublicSupportReply, supportUnavailableMessage } from './support-chat-response.js';
@@ -99,7 +100,8 @@ export default {
         return Response.redirect(url.toString(), 308);
       }
 
-      const serviceResponse = await handleAffiliate(request, env) || await handleSubscriptionCheckout(request, env);
+      const serviceResponse = await handleAffiliate(request, env) || await handleCrmCheckout(request, env)
+        || await handleSubscriptionCheckout(request, env);
       if (serviceResponse) return request.method === 'HEAD'
         ? new Response(null, { status: serviceResponse.status, headers: serviceResponse.headers })
         : serviceResponse;
@@ -491,6 +493,7 @@ export default {
 
       // DapurOS: ALL /dapuros/* paths → serve /dapuros/index.html content
       const publicProductPages = {
+        '/crm': '/marketing/crm.html',
         '/geraina': '/marketing/geraina.html',
         '/geraina/pricing': '/marketing/geraina-pricing.html',
         '/geraina/android': '/marketing/geraina-android.html',

@@ -25,7 +25,7 @@ async function setup(t, scope, conversionDays = null, bindings = {}) {
   const stateRoot = resolve('.wrangler');
   await mkdir(stateRoot, { recursive: true });
   const state = await mkdtemp(join(stateRoot, 'affiliate-test-'));
-  const filenames = ['src/subscription-checkout.js', 'src/affiliate-activation.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
+  const filenames = ['src/subscription-checkout.js', 'src/crm-checkout.js', 'src/affiliate-activation.js', 'src/xendit-payments.js', 'src/affiliate-program.js', 'src/affiliate-identity.js', 'src/subscription-products.js',
     'src/affiliate-payout-review.js', 'src/affiliate-payout-execute.js', 'src/affiliate-payout-schedule.js', 'src/affiliate-payout-provider.js', 'src/affiliate-payout-scheduler.js', 'src/affiliate-payout-preflight.js', 'src/affiliate-terms.js'];
   const worker = new Miniflare({
     modules: [

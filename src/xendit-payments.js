@@ -8,7 +8,7 @@ const SESSION_CREATION_TIMEOUT = 60_000;
 
 export function subscriptionReference(value) {
   if (typeof value !== 'string') return null;
-  return /^(DG-(?:geraina|dapuros)-[a-f0-9]{32})(?:_[a-zA-Z0-9_-]{1,80})?$/.exec(value)?.[1] || null;
+  return /^(DG-(?:geraina|dapuros|crm)-[a-f0-9]{32})(?:_[a-zA-Z0-9_-]{1,80})?$/.exec(value)?.[1] || null;
 }
 
 export function invoiceUrl(value) {
@@ -43,7 +43,7 @@ export async function findInvoice(env, orderId) {
 
 async function sessionUrl(value, env) {
   let url = invoiceUrl(value);
-  if (!url && typeof value === 'string' && /^https:\/\/xen\.to\/[a-zA-Z0-9_-]+$/.test(value)) {
+  if (!url && typeof value === 'string' && /^https:\/\/(?:dev\.)?xen\.to\/[a-zA-Z0-9_-]+$/.test(value)) {
     // Resolve the provider's short link before the redirect. Installed Android
     // apps associate checkout returns with the full Xendit checkout hostname.
     const response = await fetch(value, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
@@ -65,9 +65,9 @@ export async function claimPaymentSession(db, orderId) {
 export async function createPaymentSession(env, cart, email, receipt, productName) {
   const db = env.AFFILIATE_DB;
   const returnUrl = `https://dagangos.com/${cart.module}/order?receipt=${encodeURIComponent(receipt)}`;
-  const description = cart.kind === 'addon'
+  const description = cart.description || (cart.kind === 'addon'
     ? `${productName} — ${cart.addonId === 'extra_device' ? 'Device kasir tambahan' : 'Outlet tambahan'}`
-    : `${productName} ${cart.tier} — ${cart.period === 'yearly' ? '12 bulan' : '1 bulan'}`;
+    : `${productName} ${cart.tier} — ${cart.period === 'yearly' ? '12 bulan' : '1 bulan'}`);
   try {
     const session = await xenditRequest(env, '/sessions', {
       reference_id: cart.orderId, session_type: 'PAY', mode: 'PAYMENT_LINK',

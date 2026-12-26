@@ -1,3 +1,4 @@
+import { settleCrmOrder } from './crm-checkout.js';
 import { claimPaymentSession, createPaymentSession, createPaymentLink, findCheckoutPayment, findInvoice, verifiedInvoiceStatus, equalToken, invoiceUrl } from './xendit-payments.js';
 import { acquisitionQuote, checkoutPolicy, claimAcquisitionInvoice, findAcquisition, observeAcquisition, reserveAcquisition, tenPercent } from './affiliate-program.js';
 import { CATALOG, subscriptionBackendHost } from './subscription-products.js';
@@ -263,7 +264,10 @@ async function paymentService(request, env, pathname) {
       return response.ok || response.status === 404 ? json({ received: true }) : json({ error: 'Order verification will be retried' }, 503);
     } catch { return json({ error: 'Order verification will be retried' }, 503); }
   }
-  if (!module) return json({ received: true });
+  if (!module) {
+    try { await settleCrmOrder(env, orderId || ''); } catch { return json({ error: 'Order verification will be retried' }, 503); }
+    return json({ received: true });
+  }
   try {
     if (sessionEvent) {
       const row = await env.AFFILIATE_DB.prepare('SELECT session_id FROM subscription_payment_sessions WHERE order_id = ?').bind(orderId).first();

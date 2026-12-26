@@ -1381,7 +1381,7 @@ async function disputeWebhook(request, env) {
     || typeof verified.payment_id !== 'string' || !verified.payment_id || typeof verified.reference_id !== 'string'
     || !Number.isFinite(updatedAt) || (dueAt !== null && !Number.isFinite(dueAt))) return json({error:'Unverified dispute'},502);
   const orderId=subscriptionReference(verified.reference_id);
-  if (verified.currency !== 'IDR' || !orderId) return json({status:'not_applicable'});
+  if (verified.currency !== 'IDR' || !orderId || orderId.startsWith('DG-crm-')) return json({status:'not_applicable'});
   const sale=await findAcquisition(env.AFFILIATE_DB,orderId);
   // A DagangOS order may not have reached the affiliate ledger yet. Ask the
   // provider to retry rather than losing a dispute before reconciliation.
